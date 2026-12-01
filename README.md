@@ -3,7 +3,10 @@
 Affiche les véhicules d'occasion d'un garage et ses publicités sur un écran en vitrine ou en salle d'exposition.
 Remplace d'anciens scripts Python (Selenium, pages La Centrale enregistrées à la main, Apache).
 
-- Un seul exécutable (Go, bibliothèque standard uniquement) qui sert les pages sur le port 8642. L'administration ne répond qu'au PC lui-même (`acces.go`) ; les autres appareils du réseau n'ont que le diaporama (`http://<ip>:8642/diaporama`). Option `-local` pour tout réserver au PC.
+- Un seul exécutable (Go, bibliothèque standard uniquement) qui sert les pages sur le port 8642, sur tout le réseau local. Le diaporama est ouvert à tous les écrans (`http://<ip>:8642/diaporama`). L'administration s'ouvre sans mot de passe sur la machine elle-même, avec un mot de passe depuis le réseau (`acces.go`, `connexion.go`). Option `-local` pour tout réserver à la machine.
+- Mot de passe : haché en PBKDF2-SHA256 dans `acces.json`, session par cookie `HttpOnly` `SameSite=Lax` de 30 jours, essais limités, envois d'un autre site refusés. Pour le choisir la première fois ou après un oubli, un code à 6 chiffres s'affiche sur l'écran branché à la machine (et seulement sur lui).
+- Sauvegarde et restauration en `.zip` (`sauvegarde.go`) : `etat.json` et les médias, sans le mot de passe.
+- Écrans : chaque diaporama signale sa définition, son rendu graphique et sa fluidité (images par seconde pendant les fondus), visibles dans Réglages (`ecrans.go`).
 - `/admin` : mise à jour des annonces, liste des véhicules (masquer, ordre), publicités (image ou vidéo MP4), réglages.
 - `/diaporama` : la page à mettre en plein écran.
 - Les annonces arrivent par le favori « Envoyer au diaporama » (`web/favori.js`), cliqué par le
@@ -41,9 +44,10 @@ L'installateur (`deploiement/installer.sh`) :
 Options : `--netbird CLE` (accès à distance), `--nom NOM`, `--version V`, `--essai` (vérifie sans rien installer), `--aide`.
 Relancer la commande met à jour ou répare l'installation, sans toucher aux données.
 
-Pour l'instant, l'administration reste réservée à la machine elle-même : depuis un PC,
-`ssh -L 8642:127.0.0.1:8642 utilisateur@ip-du-pi`, puis `http://127.0.0.1:8642/admin`.
-L'accès par mot de passe depuis le réseau est en préparation.
+Administration : `http://ip-du-pi:8642/admin` depuis un ordinateur du réseau. La première fois,
+un code s'affiche en bas de l'écran du Pi pour choisir le mot de passe.
+Sur un Pi 3 (1 Go), l'écran passe en 1280 × 720 et les animations sont allégées automatiquement ;
+les deux se règlent dans Réglages.
 
 Publier une version : `git tag v2026.12.01-1 && git push origin v2026.12.01-1`
 (GitHub Actions teste, compile et publie, voir `.github/workflows/version.yml`).

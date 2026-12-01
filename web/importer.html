@@ -17,6 +17,7 @@
   .chiffres b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
   .chiffres span { color: var(--doux); font-size: 13px; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 20px; }
+  .boite input[type=password] { font: inherit; padding: 8px 10px; border: 1px solid var(--trait-fort); border-radius: 4px; width: 100%; margin-top: 14px; }
 </style>
 </head>
 <body>
@@ -44,12 +45,18 @@ async function importer() {
   try { donnees = JSON.parse(decodeURIComponent(brut)); }
   catch { return echec('Les données reçues sont abîmées. Recliquez sur le favori.'); }
 
+  await envoyerImport(donnees);
+}
+
+async function envoyerImport(donnees) {
   const rep = await fetch('/api/import', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(donnees),
   });
-  const res = await rep.json();
+  const res = await rep.json().catch(() => ({}));
+  // Depuis un autre ordinateur que l'appareil du diaporama : le mot de passe, puis on renvoie.
+  if (rep.status === 401) return demanderMotDePasse(donnees);
   if (!rep.ok) return echec(res.erreur);
 
   const site = res.site || noms[donnees.source] || donnees.source;
@@ -65,6 +72,32 @@ async function importer() {
       <a class="bouton plein" href="/admin">Voir la liste des véhicules</a>
       <button class="bouton" onclick="window.close()">Fermer cette fenêtre</button>
     </div>`, 'ok');
+}
+
+function demanderMotDePasse(donnees, message) {
+  afficher(`<h2>Mot de passe</h2>
+    <p class="doux">Pour envoyer les annonces au diaporama depuis cet ordinateur, saisissez le mot de passe
+    de l'administration. Il ne sera plus demandé pendant 30 jours.</p>
+    <form id="formMdp">
+      <input type="password" name="motDePasse" autocomplete="current-password" required autofocus>
+      <p class="erreur" role="alert">${echapper(message || '')}</p>
+      <div class="actions"><button class="bouton plein">Envoyer les annonces</button>
+      <a class="bouton" href="/connexion">Mot de passe oublié ?</a></div>
+    </form>`);
+  const f = document.getElementById('formMdp');
+  f.motDePasse.focus();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const rep = await fetch('/api/connexion', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ motDePasse: f.motDePasse.value }),
+    });
+    const res = await rep.json().catch(() => ({}));
+    if (!rep.ok) return demanderMotDePasse(donnees, res.erreur);
+    afficher('<h2>Réception des annonces…</h2>');
+    envoyerImport(donnees).catch(e => echec(e.message));
+  };
 }
 
 function echec(msg) {

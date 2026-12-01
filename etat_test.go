@@ -189,3 +189,14 @@ func TestJoliTitre(t *testing.T) {
 		}
 	}
 }
+
+// Installation neuve : listes vides, jamais null (sinon le diaporama et l'administration plantent).
+func TestListesVidesJamaisNull(t *testing.T) {
+	s, _ := OuvrirStock(filepath.Join(t.TempDir(), "etat.json"))
+	s.Lire(func(e *Etat) {
+		data, _ := json.Marshal(map[string]any{"elements": e.Programme(time.Now()), "fiches": e.Fiches(time.Now())})
+		if strings.Contains(string(data), "null") {
+			t.Errorf("liste null : %s", data)
+		}
+	})
+}

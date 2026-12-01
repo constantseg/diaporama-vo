@@ -17,6 +17,7 @@
       <button data-onglet="reglages">Réglages</button>
     </nav>
     <a class="bouton plein" href="/diaporama" target="diaporama">Ouvrir le diaporama</a>
+    <button class="bouton" id="deconnexion" hidden>Se déconnecter</button>
   </div>
 </header>
 
@@ -94,6 +95,18 @@
         <input type="number" id="r-duree" name="dureeVehicule" min="3" max="120" required></div>
       <div class="champ"><label for="r-pub">Fréquence des publicités<small>Une publicité tous les … véhicules.</small></label>
         <input type="number" id="r-pub" name="pubTousLes" min="1" max="50" required></div>
+      <div class="champ"><label for="r-anim">Animations<small>Automatique : allégées sur un appareil modeste (Raspberry Pi 3), complètes ailleurs.</small></label>
+        <select id="r-anim" name="animations">
+          <option value="auto">Automatique</option>
+          <option value="completes">Complètes (zoom lent sur les photos)</option>
+          <option value="legeres">Légères (fondus courts, sans zoom)</option>
+        </select></div>
+      <div class="champ" id="champResolution" hidden><label for="r-res">Définition de l'écran<small>Écran branché sur cet appareil. Automatique : 1280 × 720 sur un Pi 3 (1 Go), sinon celle de l'écran. Moins de points = plus fluide.</small></label>
+        <select id="r-res" name="resolution">
+          <option value="">Automatique</option>
+          <option value="1920x1080">1920 × 1080 (Full HD)</option>
+          <option value="1280x720">1280 × 720 (HD, plus fluide)</option>
+        </select></div>
       <div class="actions-form"><button class="bouton plein">Enregistrer</button></div>
     </form>
 
@@ -108,7 +121,7 @@
     </form>
 
     <div class="formulaire">
-      <div class="champ"><label>Diaporama sur un autre écran<small>Sur un autre ordinateur, une télé ou une tablette du même réseau, ouvrez cette adresse dans le navigateur. L'administration, elle, ne s'ouvre que sur ce PC.</small></label>
+      <div class="champ"><label>Diaporama sur un autre écran<small>Sur un autre ordinateur, une télé ou une tablette du même réseau, ouvrez cette adresse dans le navigateur. L'administration s'ouvre à la même adresse, en remplaçant /diaporama par /admin, avec le mot de passe.</small></label>
         <div id="adressesReseau" class="doux"></div>
       </div>
       <div class="champ"><label for="autoZoomcar">Lecture automatique de Zoomcar<small>Essaie de lire Zoomcar tout seul toutes les 2 heures. Le site la bloque souvent : dans ce cas, utilisez le favori.</small></label>
@@ -123,6 +136,32 @@
       <div class="champ" id="champDemarrage" hidden><label for="demarrage">Lancement automatique<small>Ouvre le diaporama quand l'ordinateur s'allume.</small></label>
         <span><label class="interrupteur"><input type="checkbox" id="demarrage"><span></span></label></span>
       </div>
+    </div>
+  
+    <h2>Écrans</h2>
+    <p class="intro">Les écrans qui affichent le diaporama et ce qu'ils mesurent. Fluide : 50 images par seconde ou plus pendant les fondus.</p>
+    <div class="ecrans" id="listeEcrans"></div>
+
+    <h2>Mot de passe</h2>
+    <p class="intro" id="etatMotDePasse"></p>
+    <form class="formulaire bloc" id="formMotDePasse">
+      <div class="champ"><label for="mdp1">Nouveau mot de passe<small>4 caractères au moins. Les autres appareils connectés devront le saisir à nouveau.</small></label>
+        <div class="ligne">
+          <input type="password" id="mdp1" autocomplete="new-password" minlength="4" required placeholder="Nouveau mot de passe">
+          <input type="password" id="mdp2" autocomplete="new-password" minlength="4" required placeholder="Le même, encore une fois">
+          <button class="bouton plein">Enregistrer</button>
+        </div>
+      </div>
+    </form>
+
+    <h2>Sauvegarde</h2>
+    <p class="intro">Tout le diaporama dans un fichier .zip : réglages, véhicules, publicités, logo, images et vidéos. Le mot de passe n'en fait pas partie.</p>
+    <div class="formulaire bloc">
+      <div class="champ"><label>Exporter<small>À garder sur un autre ordinateur ou une clé USB.</small></label>
+        <span><a class="bouton" href="/api/sauvegarde" download>Télécharger la sauvegarde</a></span></div>
+      <div class="champ"><label>Importer<small>Remplace tout le diaporama par celui de la sauvegarde. Accepte aussi le dossier « donnees » d'une ancienne installation, zippé.</small></label>
+        <span><label class="bouton">Choisir un fichier .zip…<input type="file" id="fichierSauvegarde" accept=".zip,application/zip" hidden></label>
+        <span class="doux" id="etatRestauration"></span></span></div>
     </div>
   </section>
 </main>
@@ -152,6 +191,8 @@ function dire(texte, erreur) {
 
 async function api(url, options = {}) {
   const rep = await fetch(url, options);
+  // Session expirée (30 jours) ou mot de passe changé ailleurs : retour à la connexion.
+  if (rep.status === 401) { location.href = '/connexion'; throw new Error('connexion nécessaire'); }
   const res = await rep.json().catch(() => ({}));
   if (!rep.ok) { dire(res.erreur || 'Erreur', true); throw new Error(res.erreur); }
   return res;
@@ -192,6 +233,13 @@ async function charger() {
     if (r.logo) img.src = '/medias/' + r.logo;
   }
   $('#versionAppli').textContent = etat.versionAppli;
+  const cx = etat.connexion || {};
+  $('#deconnexion').hidden = !!cx.local;
+  $('#etatMotDePasse').textContent = cx.defini
+    ? "Depuis un autre appareil du réseau, l'administration demande ce mot de passe. Sur l'appareil lui-même, elle s'ouvre sans."
+    : "Aucun mot de passe : l'administration ne s'ouvre pas encore depuis le réseau. Choisissez-en un ici, ou avec le code affiché sur l'écran du diaporama.";
+  $('#champResolution').hidden = etat.systeme !== 'linux';
+  afficherEcrans(etat.ecrans || []);
 
   const di = etat.dernierImport || {};
   afficherSites(r, di);
@@ -422,6 +470,8 @@ $('#formReglages').onsubmit = e => {
     nomGarage: f.nomGarage.value,
     dureeVehicule: +f.dureeVehicule.value,
     pubTousLes: +f.pubTousLes.value,
+    animations: f.animations.value,
+    resolution: f.resolution.value,
   });
 };
 
@@ -497,6 +547,61 @@ $('#demarrage').onchange = async e => {
   const r = await envoyer('/api/demarrage', { actif: e.target.checked });
   e.target.checked = r.actif;
   dire(r.actif ? "Le diaporama s'ouvrira au démarrage" : 'Lancement automatique désactivé');
+};
+
+// ---------- Écrans ----------
+function afficherEcrans(liste) {
+  if (!liste.length) {
+    $('#listeEcrans').innerHTML = `<p class="doux">Aucun écran ne s'est encore signalé. Un écran se signale 30 secondes après l'ouverture du diaporama.</p>`;
+    return;
+  }
+  $('#listeEcrans').innerHTML = `<table>
+    <thead><tr><th>Écran</th><th>Définition</th><th>Rendu</th><th class="nombre">Fluidité</th><th>Animations</th><th class="nombre">Vu</th></tr></thead>
+    <tbody>${liste.map(e => {
+      const ici = e.ip.startsWith('127.');
+      const ips = e.mesures ? `${Math.round(e.ips)} images/s` : 'en mesure…';
+      const bon = !e.mesures || e.ips >= 50;
+      return `<tr>
+        <td>${ici ? 'Branché sur cet appareil' : echapper(e.ip)}<small>${echapper(e.navigateur)}${e.memoire ? ` · ${e.memoire} Go` : ''}</small></td>
+        <td>${e.largeur} × ${e.hauteur}</td>
+        <td><span class="etiquette ${e.logiciel ? 'mauvais' : ''}">${e.logiciel ? 'Sans carte graphique' : 'Carte graphique'}</span><small>${echapper(e.rendu)}</small></td>
+        <td class="nombre"><span class="etiquette ${bon ? '' : 'mauvais'}">${ips}</span></td>
+        <td>${e.leger ? 'Légères' : 'Complètes'}</td>
+        <td class="nombre">${depuis(e.vu).replace('Mis à jour ', '')}</td>
+      </tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+// ---------- Mot de passe ----------
+$('#formMotDePasse').onsubmit = async e => {
+  e.preventDefault();
+  if ($('#mdp1').value !== $('#mdp2').value) return dire('Les deux mots de passe sont différents', true);
+  await envoyer('/api/motdepasse', { motDePasse: $('#mdp1').value });
+  e.target.reset();
+  dire('Mot de passe enregistré');
+  charger();
+};
+
+$('#deconnexion').onclick = async () => {
+  await envoyer('/api/deconnexion', {});
+  location.href = '/connexion';
+};
+
+// ---------- Sauvegarde ----------
+$('#fichierSauvegarde').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (!confirm(`Remplacer tout le diaporama par la sauvegarde « ${f.name} » ? Les véhicules, publicités et réglages actuels seront remplacés.`)) return;
+  $('#etatRestauration').textContent = 'Envoi en cours…';
+  try {
+    const r = await api('/api/restauration', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: f });
+    $('#etatRestauration').textContent = '';
+    dire(`Sauvegarde importée : ${r.vehicules} véhicules, ${r.pubs} publicités`);
+    charger();
+  } catch {
+    $('#etatRestauration').textContent = '';
+  }
 };
 
 // ---------- Favori ----------

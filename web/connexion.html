@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connexion · Diaporama</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="page-connexion">
+  <div class="marque-connexion">
+    <img id="logo" alt="" hidden>
+    <span id="nomGarage">Diaporama VO</span>
+  </div>
+
+  <!-- Connexion habituelle -->
+  <form id="formConnexion" class="carte" hidden>
+    <h1>Administration</h1>
+    <label>Mot de passe
+      <input type="password" name="motDePasse" autocomplete="current-password" required autofocus>
+    </label>
+    <p class="erreur" role="alert"></p>
+    <button class="bouton plein">Se connecter</button>
+    <button type="button" class="bouton lien" id="oubli">Mot de passe oublié ?</button>
+  </form>
+
+  <!-- Première configuration, ou nouveau mot de passe après un oubli -->
+  <form id="formCode" class="carte" hidden>
+    <h1 id="titreCode">Choisir le mot de passe</h1>
+    <p class="doux" id="texteCode"></p>
+    <label>Code affiché sur l'écran
+      <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required>
+    </label>
+    <label>Nouveau mot de passe <small class="doux">(4 caractères au moins)</small>
+      <input type="password" name="motDePasse" autocomplete="new-password" minlength="4" required>
+    </label>
+    <label>Le même, encore une fois
+      <input type="password" name="confirmation" autocomplete="new-password" minlength="4" required>
+    </label>
+    <p class="erreur" role="alert"></p>
+    <button class="bouton plein">Enregistrer et ouvrir l'administration</button>
+    <button type="button" class="bouton lien" id="retour" hidden>Retour</button>
+  </form>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+
+async function envoyer(url, corps) {
+  const rep = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+  const res = await rep.json().catch(() => ({}));
+  if (!rep.ok) throw new Error(res.erreur || 'Erreur');
+  return res;
+}
+
+function montrer(form, texte) {
+  $('#formConnexion').hidden = form !== 'connexion';
+  $('#formCode').hidden = form !== 'code';
+  if (form === 'code') {
+    const premiere = texte === 'premiere';
+    $('#titreCode').textContent = premiere ? "Choisir le mot de passe" : 'Nouveau mot de passe';
+    $('#texteCode').textContent = premiere
+      ? "Aucun mot de passe n'est encore choisi. Le code à 6 chiffres est affiché en bas de l'écran du diaporama, branché sur l'appareil."
+      : "Un code vient de s'afficher en bas de l'écran du diaporama, pendant 15 minutes.";
+    $('#retour').hidden = premiere;
+  }
+  document.querySelector(`#${form === 'code' ? 'formCode' : 'formConnexion'} input`).focus();
+}
+
+function signaler(form, message) { form.querySelector('.erreur').textContent = message || ''; }
+
+$('#formConnexion').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  signaler(f);
+  try {
+    await envoyer('/api/connexion', { motDePasse: f.motDePasse.value });
+    location.href = '/admin';
+  } catch (err) {
+    signaler(f, err.message);
+    f.motDePasse.select();
+  }
+};
+
+$('#oubli').onclick = async () => {
+  try {
+    await envoyer('/api/connexion/code', {});
+  } catch (err) {
+    // Un code a déjà été affiché il y a moins d'une minute : on peut quand même le saisir.
+    if (!/regardez l'écran/.test(err.message)) return signaler($('#formConnexion'), err.message);
+  }
+  montrer('code', 'oubli');
+};
+$('#retour').onclick = () => montrer('connexion');
+
+$('#formCode').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  signaler(f);
+  if (f.motDePasse.value !== f.confirmation.value) return signaler(f, 'Les deux mots de passe sont différents.');
+  try {
+    await envoyer('/api/connexion/premiere', { code: f.code.value.replace(/\s/g, ''), motDePasse: f.motDePasse.value });
+    location.href = '/admin';
+  } catch (err) {
+    signaler(f, err.message);
+  }
+};
+
+(async () => {
+  fetch('/api/programme').then(r => r.json()).then(p => {
+    const r = p.reglages || {};
+    $('#nomGarage').textContent = r.nomGarage || 'Diaporama VO';
+    if (r.logo) { $('#logo').src = '/medias/' + r.logo; $('#logo').hidden = false; }
+  }).catch(() => {});
+  const etat = await fetch('/api/connexion').then(r => r.json()).catch(() => ({}));
+  if (etat.connecte) return location.replace('/admin');
+  montrer(etat.defini === false ? 'code' : 'connexion', 'premiere');
+})();
+</script>
+</body>
+</html>

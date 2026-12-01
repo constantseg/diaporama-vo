@@ -113,6 +113,8 @@ type Reglages struct {
 	PubTousLes    int    `json:"pubTousLes"`
 	Sites         []Site `json:"sites"`
 	AutoZoomcar   bool   `json:"autoZoomcar"` // lecture automatique de Zoomcar (souvent bloquée par le site)
+	Animations    string `json:"animations"`  // auto, completes ou legeres (voir ecrans.go)
+	Resolution    string `json:"resolution"`  // définition de l'écran du Raspberry Pi, "" = automatique
 
 	// Anciens réglages, lus une fois pour remplir Sites.
 	LienLaCentrale  string `json:"lienLaCentrale,omitempty"`
@@ -133,6 +135,7 @@ func reglagesParDefaut() Reglages {
 		DureeVehicule: 10,
 		PubTousLes:    3,
 		Sites:         sitesParDefaut(),
+		Animations:    AnimationsAuto,
 	}
 }
 
@@ -569,7 +572,7 @@ func (e *Etat) Programme(maintenant time.Time) []Element {
 	if n < 1 {
 		n = 1
 	}
-	var prog []Element
+	prog := []Element{} // jamais null : le diaporama attend une liste, même vide
 	ip := 0
 	for i := range vehicules {
 		prog = append(prog, Element{Type: "vehicule", Vehicule: &vehicules[i]})

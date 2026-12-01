@@ -1,23 +1,32 @@
 package main
 
-// Qui peut voir quoi. L'appli écoute sur le réseau local pour que d'autres écrans
-// affichent le diaporama, mais l'administration reste réservée au PC vendeur.
+// Qui peut voir quoi. L'appli écoute sur tout le réseau local :
+// - le diaporama et ce qu'il affiche sont ouverts à tous les écrans du réseau ;
+// - l'administration s'ouvre sans mot de passe sur la machine elle-même (127.0.0.1),
+//   et avec le mot de passe depuis un autre appareil (voir connexion.go).
 
 import (
 	"net"
 	"net/http"
+	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 )
 
-// Ce qu'un autre appareil du réseau peut demander : le diaporama et ce qu'il affiche.
+// Pages et données ouvertes sans connexion.
 func cheminPublic(r *http.Request) bool {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		return false
-	}
 	p := r.URL.Path
-	return p == "/" || p == "/diaporama" || p == "/api/programme" || p == "/api/version" ||
-		strings.HasPrefix(p, "/medias/")
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		return p == "/" || p == "/diaporama" || p == "/connexion" || p == "/importer" ||
+			p == "/api/programme" || p == "/api/version" || p == "/api/connexion" ||
+			strings.HasPrefix(p, "/medias/") || strings.HasPrefix(p, "/static/")
+	case http.MethodPost:
+		return p == "/api/connexion" || p == "/api/connexion/code" || p == "/api/connexion/premiere" ||
+			p == "/api/ecran/rapport"
+	}
+	return false
 }
 
 func depuisCePC(r *http.Request) bool {
@@ -29,7 +38,7 @@ func depuisCePC(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// hoteLocal : l'adresse tapée est bien celle du PC lui-même. Empêche une page web
+// hoteLocal : l'adresse tapée est bien celle de la machine elle-même. Empêche une page web
 // piégée de joindre l'administration en faisant pointer son propre nom vers 127.0.0.1.
 func hoteLocal(r *http.Request) bool {
 	h := r.Host
@@ -40,38 +49,76 @@ func hoteLocal(r *http.Request) bool {
 	return h == "localhost" || net.ParseIP(h) != nil && net.ParseIP(h).IsLoopback()
 }
 
-// filtrer laisse passer tout ce qui vient du PC vendeur, et seulement le diaporama
-// pour les autres appareils.
-func filtrer(suivant http.Handler) http.Handler {
+// local : la machine elle-même, qui n'a pas besoin du mot de passe.
+func local(r *http.Request) bool { return depuisCePC(r) && hoteLocal(r) }
+
+// origineAcceptee : un envoi (POST, DELETE) qui vient d'une page d'un autre site est refusé,
+// même avec une session ouverte (protection CSRF en plus du cookie SameSite=Lax).
+func origineAcceptee(r *http.Request) bool {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return true
+	}
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		return false
+	}
+	o := r.Header.Get("Origin")
+	if o == "" {
+		return true // pas un navigateur, ou navigateur ancien : le cookie SameSite protège déjà
+	}
+	u, err := url.Parse(o)
+	return err == nil && u.Host == r.Host
+}
+
+func (a *Appli) sessionOuverte(r *http.Request) bool {
+	c, err := r.Cookie(nomCookie)
+	return err == nil && a.acces.SessionValide(c.Value)
+}
+
+func (a *Appli) filtrer(suivant http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Pas de liste du dossier des médias : on ne sert que des fichiers nommés.
 		if strings.HasPrefix(r.URL.Path, "/medias/") && strings.HasSuffix(r.URL.Path, "/") {
 			http.NotFound(w, r)
 			return
 		}
-		if depuisCePC(r) && hoteLocal(r) {
-			suivant.ServeHTTP(w, r)
+		if !origineAcceptee(r) {
+			erreur(w, http.StatusForbidden, "demande venue d'un autre site, refusée")
 			return
 		}
-		if cheminPublic(r) {
-			if r.URL.Path == "/" {
+		connecte := local(r) || a.sessionOuverte(r)
+		if r.URL.Path == "/" && r.Method == http.MethodGet {
+			if connecte {
+				http.Redirect(w, r, "/admin", http.StatusFound)
+			} else {
 				http.Redirect(w, r, "/diaporama", http.StatusFound)
-				return
 			}
+			return
+		}
+		if connecte || cheminPublic(r) {
 			suivant.ServeHTTP(w, r)
 			return
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusForbidden)
-		w.Write([]byte(`<!doctype html><meta charset="utf-8"><title>Accès réservé</title>
-<body style="font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:0 20px;color:#18191b">
-<h1 style="font-size:22px">Administration réservée au PC vendeur</h1>
-<p>Depuis cet appareil, seul le diaporama est accessible.</p>
-<p><a href="/diaporama">Ouvrir le diaporama</a></p></body>`))
+		if r.URL.Path == "/admin" {
+			http.Redirect(w, r, "/connexion", http.StatusFound)
+			return
+		}
+		erreur(w, http.StatusUnauthorized, "connexion nécessaire")
 	})
 }
 
-// adressesReseau : les adresses du PC sur le réseau local, pour afficher sur un autre écran
+var reHote = regexp.MustCompile(`^[A-Za-z0-9.\-]+(:[0-9]{1,5})?$|^\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?$`)
+
+// adresseVue : l'adresse de l'appli telle que ce navigateur l'a ouverte
+// (« http://192.168.1.42:8642 » depuis le réseau, « http://127.0.0.1:8642 » sur la machine).
+// Le favori l'utilise pour renvoyer les annonces au même endroit.
+func (a *Appli) adresseVue(r *http.Request) string {
+	if reHote.MatchString(r.Host) {
+		return "http://" + r.Host
+	}
+	return a.adresse
+}
+
+// adressesReseau : les adresses de la machine sur le réseau local, pour afficher sur un autre écran
 // « http://192.168.1.20:8642/diaporama ».
 func adressesReseau() []string {
 	var liste []string
@@ -83,7 +130,7 @@ func adressesReseau() []string {
 		}
 		liste = append(liste, n.IP.String())
 	}
-	// Les réseaux privés courants (box, entreprise) d'abord.
+	// Les réseaux privés courants (box, entreprise) d'abord, puis le reste (VPN NetBird en 100.x).
 	sort.SliceStable(liste, func(i, j int) bool {
 		return net.ParseIP(liste[i]).IsPrivate() && !net.ParseIP(liste[j]).IsPrivate()
 	})

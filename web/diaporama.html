@@ -29,23 +29,19 @@
   .vehicule { display: grid; grid-template-columns: min(133.34vh, 70vw) minmax(0, 1fr); }
 
   .photo { position: relative; overflow: hidden; background: #000; }
-  /* La photo est montrée en entière (jamais coupée) ; l'espace autour est rempli
-     par la même photo, floue et assombrie. */
-  .photo::before {
-    content: ""; position: absolute; inset: -6vh;
-    background: var(--fond) center / cover no-repeat;
-    filter: blur(28px) brightness(.55);
-    transition: background-image 1s ease;
-  }
-  .photo img {
-    position: absolute; inset: 0;
-    width: 100%; height: 100%;
-    object-fit: contain;
-    opacity: 0;
-    transition: opacity 1s ease;
-  }
-  .photo img.visible { opacity: 1; animation: zoom 16s ease-out forwards; }
+  /* Chaque photo est une couche : la photo entière (jamais coupée), sur un fond fait de la
+     même photo réduite à 48 × 36 points puis agrandie, ce qui la rend floue sans filtre CSS.
+     Passer d'une photo à l'autre ne fait que croiser l'opacité de deux couches déjà prêtes :
+     la carte graphique s'en charge, sans redessiner l'image ni recalculer de flou. */
+  .photo .couche { position: absolute; inset: 0; opacity: 0; transition: opacity 1s ease; }
+  .photo .couche.visible { opacity: 1; }
+  .photo .couche canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .photo .couche img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .complet .photo .couche.visible img { animation: zoom 16s ease-out forwards; }
   @keyframes zoom { from { transform: scale(1); } to { transform: scale(1.05); } }
+  /* Animations légères (appareil modeste) : fondus plus courts, pas de zoom. */
+  .leger .diapo { transition-duration: .5s; }
+  .leger .photo .couche { transition-duration: .6s; }
   .photo .points { position: absolute; left: 3vh; bottom: 3vh; display: flex; gap: .7vh; }
   .photo .points span { width: 3.2vh; height: .45vh; background: rgba(255, 255, 255, .4); }
   .photo .points span.actif { background: #fff; }
@@ -133,7 +129,21 @@
   .pub { background: #000; display: grid; place-items: center; }
   .pub img, .pub video { width: 100%; height: 100%; object-fit: contain; }
 
-  .progression { position: fixed; left: 0; top: 0; height: .35vh; background: var(--accent); width: 0; z-index: 5; }
+  /* La barre s'étire avec transform (sans redessiner la page), depuis la gauche. */
+  .progression {
+    position: fixed; left: 0; top: 0; width: 100%; height: .35vh; z-index: 5;
+    background: var(--accent); transform: scaleX(0); transform-origin: 0 0;
+  }
+
+  /* Première configuration ou mot de passe oublié : le code, sur l'écran de la machine seulement. */
+  .config {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 1vh 3vh;
+    padding: 1.8vh 3vh; background: rgba(14, 15, 17, .94); color: var(--texte);
+    font-size: 2.3vh; line-height: 1.35;
+  }
+  .config strong { font-family: var(--titrage); font-size: 2.6vh; text-transform: uppercase; letter-spacing: .06em; }
+  .config .code { font-family: var(--titrage); font-size: 4vh; font-weight: 700; letter-spacing: .14em; color: var(--accent); }
 
   .vide { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--doux); font-size: 2.6vh; padding: 4vw; }
   .vide b { display: block; color: var(--texte); font-family: var(--titrage); font-size: 4vh; margin-bottom: 1vh; }
@@ -158,31 +168,111 @@
 <div id="scene"></div>
 <div class="progression" id="progression"></div>
 <div class="astuce" id="astuce">Cliquez pour passer en plein écran</div>
+<div class="config" id="config" hidden></div>
 
 <script>
 const scene = document.getElementById('scene');
 const barre = document.getElementById('progression');
 const echapper = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const attendre = ms => new Promise(r => setTimeout(r, ms));
 
 let programme = { elements: [], reglages: {}, version: 0, jour: '' };
 let enAttente = null;   // nouveau programme, appliqué à la diapo suivante
 let index = -1;
 let minuteur = null;
+let versionPage = null; // version de l'appli au chargement : la page se recharge après une mise à jour
+let recharger = false;
 
+// ---------- Fluidité ----------
+// Le navigateur a-t-il une carte graphique, ou dessine-t-il tout au processeur ?
+const rendu = (() => {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    if (!gl) return { nom: 'pas de WebGL', logiciel: true };
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const nom = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return { nom, logiciel: /swiftshader|llvmpipe|softpipe|software/i.test(nom) };
+  } catch { return { nom: 'inconnu', logiciel: false }; }
+})();
+
+// Images par seconde mesurées pendant les fondus entre deux photos.
+const mesures = [];
+let lent = false;
+const moyenneIps = () => mesures.length ? mesures.reduce((a, b) => a + b, 0) / mesures.length : 0;
+
+function mesurerFondu(ms) {
+  const debut = performance.now();
+  let images = 0;
+  const compter = t => {
+    images++;
+    if (t - debut < ms) return requestAnimationFrame(compter);
+    mesures.push(images * 1000 / (t - debut));
+    if (mesures.length > 20) mesures.shift();
+    // Trop lent en animations complètes : on passe en léger, et on y reste.
+    if (mesures.length >= 3 && moyenneIps() < 40) { lent = true; choisirAnimations(); }
+  };
+  requestAnimationFrame(compter);
+}
+
+let leger = false;
+function choisirAnimations() {
+  const r = programme.reglages.animations || 'auto';
+  const modeste = rendu.logiciel || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2) || lent;
+  leger = r === 'legeres' || (r === 'auto' && modeste);
+  document.body.classList.toggle('leger', leger);
+  document.body.classList.toggle('complet', !leger);
+}
+
+// Ce que mesure cet écran, visible dans l'administration (Réglages, Écrans).
+function envoyerRapport() {
+  const ua = navigator.userAgent.match(/(Firefox|Edg|Chrome|Safari)\/[\d]+/);
+  fetch('/api/ecran/rapport', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      largeur: Math.round(innerWidth * devicePixelRatio), hauteur: Math.round(innerHeight * devicePixelRatio),
+      densite: devicePixelRatio, rendu: rendu.nom, logiciel: rendu.logiciel, memoire: navigator.deviceMemory || 0,
+      ips: Math.round(moyenneIps() * 10) / 10, mesures: mesures.length, leger, version: versionPage || '',
+      navigateur: ua ? ua[0] : '',
+    }),
+  }).catch(() => {});
+}
+
+// ---------- Programme ----------
 async function recuperer() {
   try {
     const rep = await fetch('/api/programme', { cache: 'no-store' });
-    return await rep.json();
+    const p = await rep.json();
+    p.elements ||= [];
+    p.reglages ||= {};
+    return p;
   } catch { return null; }
 }
 
-// Toutes les minutes, on regarde si les annonces ou les pubs ont changé.
+// Toutes les 15 secondes : annonces ou pubs changées, appli mise à jour, code à afficher.
 async function surveiller() {
   const p = await recuperer();
-  if (p && (p.version !== programme.version || p.jour !== programme.jour)) {
-    if (!programme.elements.length) { programme = p; suivante(); }
+  if (!p) return;
+  afficherConfiguration(p.configuration);
+  if (versionPage && p.versionAppli && p.versionAppli !== versionPage) recharger = true;
+  if (p.version !== programme.version || p.jour !== programme.jour) {
+    if (!programme.elements.length) { programme = p; choisirAnimations(); suivante(); }
     else enAttente = p;
   }
+}
+
+function afficherConfiguration(c) {
+  const bloc = document.getElementById('config');
+  if (!c || !c.code) { bloc.hidden = true; return; }
+  const code = c.code.slice(0, 3) + ' ' + c.code.slice(3);
+  const adresse = (c.adresses && c.adresses[0]) || 'http://<adresse de cet appareil>:8642/admin';
+  bloc.innerHTML = c.premiere
+    ? `<strong>Première configuration</strong><span>Sur un ordinateur du réseau, ouvrez ${echapper(adresse)}
+       et saisissez ce code pour choisir le mot de passe de l'administration :</span><span class="code">${code}</span>`
+    : `<strong>Mot de passe oublié</strong><span>Ouvrez ${echapper(adresse)} et saisissez ce code
+       (valable 15 minutes) :</span><span class="code">${code}</span>`;
+  bloc.hidden = false;
 }
 
 function prechargerSuivante() {
@@ -190,12 +280,30 @@ function prechargerSuivante() {
   if (el?.type === 'vehicule') el.vehicule.photos.slice(0, 3).forEach(src => { new Image().src = src; });
 }
 
+let paliers = null;
 function animerBarre(ms) {
+  clearInterval(paliers);
   barre.style.transition = 'none';
-  barre.style.width = '0';
+  barre.style.transform = 'scaleX(0)';
   barre.offsetWidth;
-  barre.style.transition = `width ${ms}ms linear`;
-  barre.style.width = '100%';
+  if (leger) {
+    // Par paliers d'une seconde : entre deux paliers, rien ne bouge à l'écran.
+    const debut = Date.now();
+    paliers = setInterval(() => {
+      const f = Math.min(1, (Date.now() - debut) / ms);
+      barre.style.transform = `scaleX(${f})`;
+      if (f >= 1) clearInterval(paliers);
+    }, 1000);
+  } else {
+    barre.style.transition = `transform ${ms}ms linear`;
+    barre.style.transform = 'scaleX(1)';
+  }
+}
+
+function arreterBarre() {
+  clearInterval(paliers);
+  barre.style.transition = 'none';
+  barre.style.transform = 'scaleX(0)';
 }
 
 // « Renault Megane IV phase 2 » → marque « Renault », modèle « Megane IV phase 2 ».
@@ -204,15 +312,55 @@ function couper(titre) {
   return i < 0 ? ['', titre] : [titre.slice(0, i), titre.slice(i + 1)];
 }
 
-function fondFlou(diapo, src) {
-  if (src) diapo.querySelector('.photo').style.setProperty('--fond', `url("${encodeURI(src)}")`);
+// ---------- Photos ----------
+// Le fond flou : la photo dessinée une seule fois en 48 × 36 points (légèrement floutée
+// et assombrie), que le navigateur agrandit à la taille du cadre.
+function dessinerFond(canvas, img) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  const r = Math.max((w + 8) / img.naturalWidth, (h + 8) / img.naturalHeight);
+  const lw = img.naturalWidth * r, lh = img.naturalHeight * r;
+  try {
+    ctx.filter = 'blur(1.5px)';
+    ctx.drawImage(img, (w - lw) / 2, (h - lh) / 2, lw, lh);
+    ctx.filter = 'none';
+  } catch {}
+  ctx.fillStyle = 'rgba(0, 0, 0, .45)';
+  ctx.fillRect(0, 0, w, h);
+}
+
+function couchePhoto(src, visible) {
+  const c = document.createElement('div');
+  c.className = 'couche' + (visible ? ' visible' : '');
+  const fond = document.createElement('canvas');
+  fond.width = 48;
+  fond.height = 36;
+  const img = new Image();
+  img.alt = '';
+  img.decoding = 'async';
+  img.addEventListener('load', () => dessinerFond(fond, img), { once: true });
+  img.src = src;
+  c.append(fond, img);
+  return c;
+}
+
+// Affiche la photo n du véhicule, une fois décodée : le fondu ne s'arrête pas en route.
+async function montrerPhoto(d, n) {
+  const couches = [...d.querySelectorAll('.photo .couche')];
+  if (!couches[n]) return;
+  try { await couches[n].querySelector('img').decode(); } catch {}
+  if (!d.isConnected) return;
+  couches.forEach((c, i) => c.classList.toggle('visible', i === n));
+  d.querySelectorAll('.points span').forEach((p, i) => p.classList.toggle('actif', i === n));
+  mesurerFondu(leger ? 600 : 1000);
 }
 
 function diapoVehicule(v, position, total) {
   const r = programme.reglages;
   const d = document.createElement('div');
   d.className = 'diapo vehicule';
-  const photos = v.photos.slice(0, 6);
+  // Trois photos au plus par véhicule : ce qu'on a le temps de montrer.
+  const photos = v.photos.slice(0, 3);
   const [marque, modele] = couper(v.titre);
   const carac = [
     ['Année', v.annee],
@@ -222,7 +370,6 @@ function diapoVehicule(v, position, total) {
   ].filter(c => c[1]);
   d.innerHTML = `
     <div class="photo">
-      ${photos.map((src, i) => `<img src="${echapper(src)}" alt="" class="${i === 0 ? 'visible' : ''}">`).join('')}
       ${photos.length > 1 ? `<div class="points">${photos.map((_, i) => `<span class="${i === 0 ? 'actif' : ''}"></span>`).join('')}</div>` : ''}
     </div>
     <div class="infos">
@@ -239,33 +386,41 @@ function diapoVehicule(v, position, total) {
       ${v.prix ? `<div class="prix"><b>${v.prix.toLocaleString('fr-FR')} €</b></div>` : ''}
     </div>`;
 
-  fondFlou(d, photos[0]);
+  const cadre = d.querySelector('.photo');
+  const couches = photos.map((src, i) => couchePhoto(src, i === 0));
+  cadre.prepend(...couches);
 
   // Une photo qui ne charge pas est retirée de la rotation ; s'il n'en reste aucune, on met le logo.
-  d.querySelectorAll('.photo img').forEach(img => img.onerror = () => {
-    img.remove();
-    const cadre = d.querySelector('.photo');
-    if (cadre.querySelector('img')) return;
+  couches.forEach(c => c.querySelector('img').addEventListener('error', () => {
+    const i = [...cadre.querySelectorAll('.couche')].indexOf(c);
+    c.remove();
+    cadre.querySelectorAll('.points span')[i]?.remove();
+    if (cadre.querySelector('.couche')) {
+      if (!cadre.querySelector('.couche.visible')) cadre.querySelector('.couche').classList.add('visible');
+      return;
+    }
     cadre.querySelector('.points')?.remove();
     if (r.logo) cadre.insertAdjacentHTML('afterbegin', `<div class="secours"><img src="/medias/${echapper(r.logo)}" alt=""></div>`);
-  });
+  }, { once: true }));
+
+  // La première photo décodée avant d'afficher le véhicule (2,5 s au plus).
+  const premiere = couches[0]?.querySelector('img');
+  const pret = premiere ? premiere.decode().catch(() => {}) : Promise.resolve();
 
   // Plusieurs photos : elles défilent pendant le temps du véhicule.
   const duree = (r.dureeVehicule || 10) * 1000;
-  if (photos.length > 1) {
-    const pas = duree / Math.min(photos.length, 3);
+  const demarrer = () => {
+    if (photos.length < 2) return;
+    const pas = duree / photos.length;
     let n = 0;
     d._rotation = setInterval(() => {
-      const imgs = d.querySelectorAll('.photo img');
-      const points = d.querySelectorAll('.points span');
-      if (imgs.length < 2) return;
-      n = (n + 1) % imgs.length;
-      imgs.forEach((im, i) => im.classList.toggle('visible', i === n));
-      fondFlou(d, imgs[n].getAttribute('src'));
-      points.forEach((p, i) => p.classList.toggle('actif', i === n));
+      const nb = cadre.querySelectorAll('.couche').length;
+      if (nb < 2) return;
+      n = (n + 1) % nb;
+      montrerPhoto(d, n);
     }, pas);
-  }
-  return { el: d, duree };
+  };
+  return { el: d, duree, pret, demarrer };
 }
 
 function diapoPub(p) {
@@ -282,53 +437,65 @@ function diapoPub(p) {
     return { el: d, duree: 5 * 60 * 1000, video: v };
   }
   const img = document.createElement('img');
+  img.decoding = 'async';
   img.src = '/medias/' + p.fichier;
   d.appendChild(img);
-  return { el: d, duree: (p.duree || 8) * 1000 };
+  return { el: d, duree: (p.duree || 8) * 1000, pret: img.decode().catch(() => {}) };
 }
 
-function suivante() {
+let enCours = false;
+async function suivante() {
   clearTimeout(minuteur);
-  if (enAttente) { programme = enAttente; enAttente = null; index = -1; }
-  const els = programme.elements;
-  if (!els.length) {
-    scene.innerHTML = `<div class="vide"><div><b>Aucun véhicule à afficher</b>
-      Mettez à jour les annonces depuis la page d'accueil de l'appli.</div></div>`;
-    barre.style.width = '0';
-    return;
-  }
-  index = (index + 1) % els.length;
-  const el = els[index];
-  const vehicules = els.filter(e => e.type === 'vehicule');
-  const diapo = el.type === 'vehicule'
-    ? diapoVehicule(el.vehicule, vehicules.indexOf(el) + 1, vehicules.length)
-    : diapoPub(el.pub);
+  if (enCours) return;
+  if (recharger) { location.reload(); return; }
+  enCours = true;
+  try {
+    if (enAttente) { programme = enAttente; enAttente = null; index = -1; choisirAnimations(); }
+    const els = programme.elements;
+    if (!els.length) {
+      scene.innerHTML = `<div class="vide"><div><b>Aucun véhicule à afficher</b>
+        Mettez à jour les annonces depuis la page d'accueil de l'appli.</div></div>`;
+      arreterBarre();
+      return;
+    }
+    index = (index + 1) % els.length;
+    const el = els[index];
+    const vehicules = els.filter(e => e.type === 'vehicule');
+    const diapo = el.type === 'vehicule'
+      ? diapoVehicule(el.vehicule, vehicules.indexOf(el) + 1, vehicules.length)
+      : diapoPub(el.pub);
 
-  const anciennes = [...scene.children];
-  scene.appendChild(diapo.el);
-  // Lire une dimension force le navigateur à poser la diapo invisible : le fondu peut partir.
-  diapo.el.offsetWidth;
-  diapo.el.classList.add('visible');
-  setTimeout(() => anciennes.forEach(a => { clearInterval(a._rotation); a.remove(); }), 1000);
+    const anciennes = [...scene.children];
+    scene.appendChild(diapo.el);
+    await Promise.race([diapo.pret || Promise.resolve(), attendre(2500)]);
+    // Lire une dimension force le navigateur à poser la diapo invisible : le fondu peut partir.
+    diapo.el.offsetWidth;
+    diapo.el.classList.add('visible');
+    setTimeout(() => anciennes.forEach(a => { clearInterval(a._rotation); a.remove(); }), leger ? 600 : 1000);
+    diapo.demarrer?.();
 
-  if (diapo.video) {
-    barre.style.transition = 'none';
-    barre.style.width = '0';
-    diapo.video.onloadedmetadata = () => animerBarre(diapo.video.duration * 1000);
-    diapo.video.onended = suivante;
-    diapo.video.onerror = suivante;
-    diapo.video.play().catch(() => {});
-  } else {
-    animerBarre(diapo.duree);
+    if (diapo.video) {
+      arreterBarre();
+      diapo.video.onloadedmetadata = () => animerBarre(diapo.video.duration * 1000);
+      diapo.video.onended = suivante;
+      diapo.video.onerror = suivante;
+      diapo.video.play().catch(() => {});
+    } else {
+      animerBarre(diapo.duree);
+    }
+    minuteur = setTimeout(suivante, diapo.duree);
+    prechargerSuivante();
+  } finally {
+    enCours = false;
   }
-  minuteur = setTimeout(suivante, diapo.duree);
-  prechargerSuivante();
 }
 
 // Plein écran au clic, curseur caché quand la souris ne bouge plus.
 const astuce = document.getElementById('astuce');
 document.addEventListener('click', () => document.documentElement.requestFullscreen?.().catch(() => {}));
 document.addEventListener('fullscreenchange', () => astuce.classList.toggle('cachee', !!document.fullscreenElement));
+// Déjà en plein écran (borne, kiosque) : pas besoin de l'astuce.
+if (innerWidth >= screen.width && innerHeight >= screen.height) astuce.classList.add('cachee');
 setTimeout(() => astuce.classList.add('cachee'), 8000);
 let curseur;
 document.addEventListener('mousemove', () => {
@@ -339,8 +506,13 @@ document.addEventListener('mousemove', () => {
 
 (async () => {
   programme = (await recuperer()) || programme;
+  versionPage = programme.versionAppli || null;
+  afficherConfiguration(programme.configuration);
+  choisirAnimations();
   suivante();
-  setInterval(surveiller, 60000);
+  setInterval(surveiller, 15000);
+  setTimeout(envoyerRapport, 30000);
+  setInterval(envoyerRapport, 120000);
 })();
 </script>
 </body>

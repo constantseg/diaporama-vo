@@ -33,11 +33,14 @@ Bouton jaune « Ouvrir le diaporama », puis cliquez dans la page pour passer en
 Touche Échap pour sortir du plein écran.
 
 À SAVOIR
-- Toutes les données (véhicules, pubs, logo) sont dans le dossier « donnees ».
-  Pour sauvegarder, copiez simplement ce dossier.
+- Sauvegarde : « Réglages », « Télécharger la sauvegarde » donne un fichier .zip avec
+  tout le diaporama (véhicules, pubs, logo). « Choisir un fichier .zip… » le remet en place.
 - Diaporama sur un autre écran du même réseau (autre PC, télé, tablette) : ouvrez
   l'adresse indiquée dans « Réglages », par exemple http://192.168.1.20:8642/diaporama.
-  L'administration, elle, ne s'ouvre que sur le PC vendeur.
+- Administration depuis un autre ordinateur : même adresse avec /admin à la fin, et le
+  mot de passe. La première fois, choisissez-le dans « Réglages », « Mot de passe » sur
+  le PC vendeur. Mot de passe oublié : cliquez sur « Mot de passe oublié ? », un code
+  s'affiche sur l'écran du diaporama.
 - Au premier lancement, Windows peut demander d'autoriser « Diaporama VO » sur le
   réseau : cochez « Réseaux privés » et acceptez (sinon, seul le PC vendeur voit le diaporama).
 - En cas de souci, le fichier « donnees\journal.txt » indique ce qui s'est passé.

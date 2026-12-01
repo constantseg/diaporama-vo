@@ -179,3 +179,27 @@ tr.eteint img { opacity: .4; }
   .champ { grid-template-columns: 1fr; gap: 8px; }
   .col-option { display: none; }
 }
+
+/* ---------- Listes déroulantes et mots de passe des réglages ---------- */
+.champ select, .champ input[type=password] {
+  font: inherit; padding: 7px 10px; border: 1px solid var(--trait-fort); border-radius: 4px; background: var(--surface); max-width: 320px; width: 100%;
+}
+.champ .ligne { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.champ .ligne input[type=password] { width: auto; flex: 1 1 160px; }
+.ecrans { margin-bottom: 36px; }
+.ecrans td small { display: block; color: var(--doux); }
+.etiquette { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: 13px; background: #eef4ef; color: var(--ok); }
+.etiquette.mauvais { background: #fdeceb; color: var(--alerte); }
+
+/* ---------- Page de connexion ---------- */
+.page-connexion { max-width: 420px; margin: 10vh auto; padding: 0 16px; }
+.marque-connexion { display: flex; align-items: center; gap: 12px; font-weight: 600; margin-bottom: 18px; }
+.marque-connexion img { height: 40px; padding: 4px 8px; border-radius: 3px; background: #18191b; }
+.carte { background: var(--surface); border: 1px solid var(--trait); padding: 24px; display: grid; gap: 14px; }
+.carte h1 { font-size: 20px; }
+.carte p { margin: 0; }
+.carte label { display: grid; gap: 4px; font-weight: 500; }
+.carte input { font: inherit; padding: 8px 10px; border: 1px solid var(--trait-fort); border-radius: 4px; }
+.carte .bouton { justify-content: center; }
+.erreur { color: var(--alerte); }
+.erreur:empty { display: none; }

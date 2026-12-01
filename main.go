@@ -34,6 +34,8 @@ type Appli struct {
 	adresse  string
 	port     int
 	automate *Automate
+	acces    *Acces
+	ecrans   Ecrans
 }
 
 func main() {
@@ -81,7 +83,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("lecture de etat.json : %v", err)
 	}
-	app := &Appli{stock: stock, dossier: dossier, medias: medias, adresse: adresseLocale, port: *port, automate: &Automate{}}
+	acces, err := OuvrirAcces(filepath.Join(dossier, "acces.json"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	app := &Appli{stock: stock, dossier: dossier, medias: medias, adresse: adresseLocale, port: *port, automate: &Automate{}, acces: acces}
 	app.lancerAutomate()
 
 	log.Printf("Diaporama VO %s démarré sur %s (données : %s)", version, adresseLocale, dossier)
@@ -160,6 +166,7 @@ func (a *Appli) routes() http.Handler {
 	m.HandleFunc("GET /admin", page("admin.html"))
 	m.HandleFunc("GET /diaporama", page("diaporama.html"))
 	m.HandleFunc("GET /importer", page("importer.html"))
+	m.HandleFunc("GET /connexion", page("connexion.html"))
 	m.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(web)))
 	m.Handle("GET /medias/", http.StripPrefix("/medias/", http.FileServer(http.Dir(a.medias))))
 
@@ -172,6 +179,16 @@ func (a *Appli) routes() http.Handler {
 		envoyerJSON(w, infoInstance{Nom: "DiaporamaVO", Version: version})
 	})
 	m.HandleFunc("POST /api/arreter", apiArreter)
+	m.HandleFunc("GET /api/connexion", a.apiConnexionEtat)
+	m.HandleFunc("POST /api/connexion", a.apiConnexion)
+	m.HandleFunc("POST /api/connexion/code", a.apiDemanderCode)
+	m.HandleFunc("POST /api/connexion/premiere", a.apiPremiere)
+	m.HandleFunc("POST /api/deconnexion", a.apiDeconnexion)
+	m.HandleFunc("POST /api/motdepasse", a.apiMotDePasse)
+	m.HandleFunc("GET /api/sauvegarde", a.apiSauvegarde)
+	m.HandleFunc("POST /api/restauration", a.apiRestauration)
+	m.HandleFunc("POST /api/ecran/rapport", a.apiRapportEcran)
+	m.HandleFunc("GET /api/ecran", a.apiEcran)
 	m.HandleFunc("POST /api/vehicules/{id}", a.apiVehicule)
 	m.HandleFunc("POST /api/ordre", a.apiOrdre)
 	m.HandleFunc("POST /api/pubs", a.apiAjouterPub)
@@ -196,7 +213,7 @@ func (a *Appli) routes() http.Handler {
 		}
 		envoyerJSON(w, map[string]bool{"actif": demarrageActif()})
 	})
-	return filtrer(m)
+	return a.filtrer(m)
 }
 
 func envoyerJSON(w http.ResponseWriter, v any) {
@@ -218,7 +235,8 @@ func lireJSON(r *http.Request, v any) error {
 func (a *Appli) apiEtat(w http.ResponseWriter, r *http.Request) {
 	maintenant := time.Now()
 	a.stock.Lire(func(e *Etat) {
-		pubs := append([]*Pub(nil), e.Pubs...)
+		// Jamais null : l'administration attend une liste, même vide (installation neuve).
+		pubs := append(make([]*Pub, 0, len(e.Pubs)), e.Pubs...)
 		sort.SliceStable(pubs, func(i, j int) bool { return pubs[i].Ordre < pubs[j].Ordre })
 		envoyerJSON(w, map[string]any{
 			"reglages":       e.Reglages,
@@ -230,20 +248,39 @@ func (a *Appli) apiEtat(w http.ResponseWriter, r *http.Request) {
 			"versionAppli":   version,
 			"adressesReseau": adressesReseau(),
 			"port":           a.port,
+			"systeme":        runtime.GOOS,
+			"ecrans":         a.rapportsEcrans(),
+			"connexion": map[string]bool{
+				"defini": a.acces.Defini(),
+				"local":  local(r),
+			},
 		})
 	})
 }
 
 func (a *Appli) apiProgramme(w http.ResponseWriter, r *http.Request) {
 	maintenant := time.Now()
+	reponse := map[string]any{
+		// la page se recharge toute seule quand l'appli a été mise à jour
+		"versionAppli": version,
+		// le jour fait partie de la version : une pub qui expire à minuit disparaît
+		"jour": maintenant.Format("2006-01-02"),
+	}
+	// Le code pour choisir le mot de passe ne s'affiche que sur l'écran de cette machine.
+	if local(r) {
+		if code := a.acces.CodeEcran(); code != "" {
+			var adresses []string
+			for _, ip := range adressesReseau() {
+				adresses = append(adresses, fmt.Sprintf("http://%s:%d/admin", ip, a.port))
+			}
+			reponse["configuration"] = map[string]any{"code": code, "adresses": adresses, "premiere": !a.acces.Defini()}
+		}
+	}
 	a.stock.Lire(func(e *Etat) {
-		envoyerJSON(w, map[string]any{
-			"reglages": e.Reglages,
-			"elements": e.Programme(maintenant),
-			"version":  e.Version,
-			// le jour fait partie de la version : une pub qui expire à minuit disparaît
-			"jour": maintenant.Format("2006-01-02"),
-		})
+		reponse["reglages"] = e.Reglages
+		reponse["elements"] = e.Programme(maintenant)
+		reponse["version"] = e.Version
+		envoyerJSON(w, reponse)
 	})
 }
 
@@ -254,7 +291,7 @@ func (a *Appli) apiFavori(w http.ResponseWriter, r *http.Request) {
 		erreur(w, 500, err.Error())
 		return
 	}
-	code := strings.ReplaceAll(string(src), "__ADRESSE__", a.adresse)
+	code := strings.ReplaceAll(string(src), "__ADRESSE__", a.adresseVue(r))
 	envoyerJSON(w, map[string]string{"code": minifier(code)})
 }
 
@@ -502,6 +539,8 @@ func (a *Appli) apiReglages(w http.ResponseWriter, r *http.Request) {
 		req.DureeVehicule = min(max(req.DureeVehicule, 3), 120)
 		req.PubTousLes = min(max(req.PubTousLes, 1), 50)
 		req.Sites = nettoyerSites(req.Sites)
+		req.Animations = reglageAnimations(req.Animations)
+		req.Resolution = reglageResolution(req.Resolution)
 		e.Reglages = req
 		return nil
 	})

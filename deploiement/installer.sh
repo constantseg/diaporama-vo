@@ -160,24 +160,60 @@ install -m 0755 "$TEMP/diaporama-vo-$ARCH" "$PREFIXE/versions/$VERSION/diaporama
 ANCIENNE=""
 [ -L "$PREFIXE/actuelle" ] && ANCIENNE="$(readlink "$PREFIXE/actuelle")"
 
-cat >"$PREFIXE/kiosque.sh" <<FIN
+cat >"$PREFIXE/kiosque.sh" <<'FIN'
 #!/bin/sh
-# Lancé par cage (service diaporama-ecran) : attend que l'appli réponde,
-# puis ouvre le diaporama en plein écran. Profil du navigateur en mémoire.
+# Lancé par cage (service diaporama-ecran) : attend que l'appli réponde, règle la définition
+# de l'écran, puis ouvre le diaporama en plein écran. Profil du navigateur en mémoire.
+ADRESSE="http://127.0.0.1:__PORT__"
 i=0
 until curl -fs -o /dev/null "$ADRESSE/api/version"; do
-	i=\$((i + 1))
-	[ "\$i" -ge 120 ] && break
+	i=$((i + 1))
+	[ "$i" -ge 120 ] && break
 	sleep 1
 done
-NAV=\$(command -v chromium || command -v chromium-browser)
-exec "\$NAV" --kiosk --ozone-platform=wayland \\
-	--noerrdialogs --disable-infobars --no-first-run --disable-session-crashed-bubble \\
-	--disable-features=Translate,TranslateUI,MediaRouter --check-for-update-interval=31536000 \\
-	--autoplay-policy=no-user-gesture-required --password-store=basic \\
-	--user-data-dir="\${XDG_RUNTIME_DIR:-/tmp}/chromium" --disk-cache-size=33554432 \\
-	"$ADRESSE/diaporama"
+
+# Définition choisie dans l'administration. Automatique : 1280x720 sur un Pi 3 (1 Go),
+# qui n'est pas assez puissant pour des fondus fluides en 1920x1080 ; sinon celle de l'écran.
+voulue() {
+	r=$(curl -fs "$ADRESSE/api/ecran" | sed -n 's/.*"resolution":"\([0-9x]*\)".*/\1/p')
+	if [ -z "$r" ] && [ "$(awk '/MemTotal/ { print int($2 / 1024) }' /proc/meminfo)" -lt 1500 ]; then
+		r=1280x720
+	fi
+	echo "$r"
+}
+appliquer() {
+	sortie=$(wlr-randr 2>/dev/null | awk 'NR == 1 { print $1 }')
+	[ -n "$sortie" ] || return 0
+	if [ -n "$1" ] && wlr-randr | grep -q " $1 px"; then
+		wlr-randr --output "$sortie" --mode "$1"
+	else
+		wlr-randr --output "$sortie" --preferred
+	fi
+}
+courante=$(voulue)
+appliquer "$courante"
+
+NAV=$(command -v chromium || command -v chromium-browser)
+"$NAV" --kiosk --ozone-platform=wayland \
+	--noerrdialogs --disable-infobars --no-first-run --disable-session-crashed-bubble \
+	--disable-features=Translate,TranslateUI,MediaRouter --check-for-update-interval=31536000 \
+	--autoplay-policy=no-user-gesture-required --password-store=basic \
+	--user-data-dir="${XDG_RUNTIME_DIR:-/tmp}/chromium" --disk-cache-size=33554432 \
+	"$ADRESSE/diaporama" &
+NAV_PID=$!
+
+# Toutes les 20 secondes : la définition a-t-elle changé dans l'administration ?
+while kill -0 "$NAV_PID" 2>/dev/null; do
+	sleep 20
+	v=$(voulue)
+	if [ "$v" != "$courante" ]; then
+		appliquer "$v"
+		courante="$v"
+	fi
+done
+wait "$NAV_PID"
 FIN
+sed -i "s/__PORT__/$PORT/" "$PREFIXE/kiosque.sh"
 chmod 0755 "$PREFIXE/kiosque.sh"
 info "Programme dans $PREFIXE/versions/$VERSION, données dans $DONNEES."
 
@@ -337,10 +373,9 @@ IP_NETBIRD=$(netbird status 2>/dev/null | awk '/NetBird IP/ { sub(/\/.*/, "", $3
 
 titre "Installation terminée"
 info "Diaporama : http://${IP:-<ip-du-pi>}:$PORT/diaporama (n'importe quel écran du réseau)"
-info "Administration, réservée au Pi pour l'instant. Depuis ton PC :"
-info "    ssh -L $PORT:127.0.0.1:$PORT ${SUDO_USER:-utilisateur}@${IP:-<ip-du-pi>}"
-info "  puis ouvre http://127.0.0.1:$PORT/admin dans le navigateur du PC."
-[ -n "$IP_NETBIRD" ] && info "Par NetBird : même chose avec l'adresse $IP_NETBIRD."
+info "Administration : http://${IP:-<ip-du-pi>}:$PORT/admin depuis un ordinateur du réseau."
+info "  La première fois, un code s'affiche en bas de l'écran pour choisir le mot de passe."
+[ -n "$IP_NETBIRD" ] && info "Par NetBird : http://$IP_NETBIRD:$PORT/admin"
 info "Mettre à jour ou réparer : relancer la même commande d'installation."
 info "Journal : journalctl -u diaporama-vo -u diaporama-ecran -f"
 
