@@ -1,0 +1,57 @@
+# Publie une version quand une étiquette v… est poussée (par exemple v2026.12.01-1) :
+# tests, compilation pour le Raspberry Pi, Linux et Windows, empreintes SHA-256,
+# puis version GitHub avec l'installateur. Le Pi télécharge ces fichiers.
+name: Version
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Tests
+        run: |
+          go vet ./...
+          go test ./...
+          bash -n deploiement/installer.sh
+
+      - name: Compilation
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          LD="-s -w -X main.version=$V"
+          mkdir -p sortie windows/DiaporamaVO
+          export CGO_ENABLED=0
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$LD" -o sortie/diaporama-vo-linux-arm64 .
+          GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "$LD" -o sortie/diaporama-vo-linux-armv7 .
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$LD" -o sortie/diaporama-vo-linux-amd64 .
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H=windowsgui $LD" -o "windows/DiaporamaVO/Diaporama VO.exe" .
+          cp Lisez-moi.txt windows/DiaporamaVO/
+          (cd windows && zip -qr ../sortie/DiaporamaVO-windows.zip DiaporamaVO)
+          sed "s/^VERSION=\"__VERSION__\"/VERSION=\"$V\"/" deploiement/installer.sh > sortie/installer.sh
+          grep -q "^VERSION=\"$V\"" sortie/installer.sh
+          (cd sortie && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" sortie/* \
+            --title "Diaporama VO ${GITHUB_REF_NAME#v}" \
+            --notes "Installation ou mise à jour sur un Raspberry Pi (Raspberry Pi OS) :
+
+          \`\`\`sh
+          curl -fsSL https://github.com/${{ github.repository }}/releases/latest/download/installer.sh | sudo bash
+          \`\`\`
+
+          Windows : DiaporamaVO-windows.zip. Empreintes : SHA256SUMS."

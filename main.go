@@ -42,9 +42,15 @@ func main() {
 	flag.Bool("reseau", false, "sans effet : le diaporama est toujours visible sur le réseau (option des premières versions)")
 	pasDeNavigateur := flag.Bool("sans-navigateur", false, "ne pas ouvrir la page d'accueil au démarrage")
 	diaporama := flag.Bool("diaporama", false, "ouvrir le diaporama au démarrage")
+	dossierChoisi := flag.String("donnees", "", "dossier des données (par défaut : « donnees » à côté du programme)")
 	flag.Parse()
 
-	dossier := dossierDonnees()
+	dossier := *dossierChoisi
+	if dossier == "" {
+		dossier = dossierDonnees()
+	} else if !inscriptible(dossier) {
+		log.Fatalf("impossible d'écrire dans %s", dossier)
+	}
 	medias := filepath.Join(dossier, "medias")
 	journal, err := os.OpenFile(filepath.Join(dossier, "journal.txt"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err == nil {

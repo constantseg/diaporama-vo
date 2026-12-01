@@ -15,8 +15,9 @@ import (
 	"time"
 )
 
-// Version affichée en bas de la page d'accueil. À changer à chaque paquet livré.
-const version = "2026.11.21-1"
+// Version affichée en bas de la page d'accueil. Les versions publiées sur GitHub
+// la fixent à la compilation (-ldflags "-X main.version=…") ; sinon, la changer à chaque paquet livré.
+var version = "2026.11.21-1"
 
 type infoInstance struct {
 	Nom     string `json:"nom"`
