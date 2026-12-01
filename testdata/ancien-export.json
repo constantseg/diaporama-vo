@@ -1,0 +1,370 @@
+[
+    {
+        "title": "RENAULT ARKANA",
+        "subtitle": "1.6 E-TECH 145 INTENS",
+        "price": "25 900 €",
+        "characteristics": [
+            "2022",
+            "Auto",
+            "20 000 km",
+            "Hybrides"
+        ],
+        "images": [
+            "https://image-annonce.lacentrale.fr/1096x829/W900000001_STANDARD_0.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000001_STANDARD_1.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000001_STANDARD_2.jpg"
+        ]
+    },
+    {
+        "title": "RENAULT AUSTRAL",
+        "subtitle": "1.2 E-TECH 200 ICONIC ESPRIT ALPINE",
+        "price": "41 500 €",
+        "characteristics": [
+            "2023",
+            "Auto",
+            "6 400 km",
+            "Hybrides"
+        ],
+        "images": [
+            "https://image-annonce.lacentrale.fr/1096x829/W900000002_STANDARD_0.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000002_STANDARD_1.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000002_STANDARD_2.jpg"
+        ]
+    },
+    {
+        "title": "RENAULT CAPTUR II",
+        "subtitle": "1.0 TCE 90 BUSINESS",
+        "price": "16 300 €",
+        "characteristics": [
+            "2021",
+            "Manuelle",
+            "50 100 km",
+            "Essence"
+        ],
+        "images": [
+            "https://image-annonce.lacentrale.fr/1096x829/W900000003_STANDARD_0.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000003_STANDARD_1.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000003_STANDARD_2.jpg"
+        ]
+    },
+    {
+        "title": "RENAULT CAPTUR II",
+        "subtitle": "1.3 HYBRID 140 R.S. LINE",
+        "price": "20 690 €",
+        "characteristics": [
+            "2022",
+            "Manuelle",
+            "39 200 km",
+            "Essence"
+        ],
+        "images": [
+            "https://image-annonce.lacentrale.fr/1096x829/W900000004_STANDARD_0.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000004_STANDARD_1.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000004_STANDARD_2.jpg"
+        ]
+    },
+    {
+        "title": "RENAULT CLIO V",
+        "subtitle": "1.3 TCE 140 TECHNO",
+        "price": "19 990 €",
+        "characteristics": [
+            "2023",
+            "Manuelle",
+            "6 000 km",
+            "Essence"
+        ],
+        "images": [
+            "https://image-annonce.lacentrale.fr/1096x829/W900000005_STANDARD_0.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000005_STANDARD_1.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000005_STANDARD_2.jpg"
+        ]
+    },
+    {
+        "title": "RENAULT CLIO V",
+        "subtitle": "1.0 TCE 90 BUSINESS",
+        "price": "13 900 €",
+        "characteristics": [
+            "2021",
+            "Manuelle",
+            "43 800 km",
+            "Essence"
+        ],
+        "images": [
+            "https://image-annonce.lacentrale.fr/1096x829/W900000006_STANDARD_0.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000006_STANDARD_1.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000006_STANDARD_2.jpg"
+        ]
+    },
+    {
+        "title": "RENAULT MEGANE IV",
+        "subtitle": "1.3 TCE 160 GT-LINE",
+        "price": "18 800 €",
+        "characteristics": [
+            "2019",
+            "Auto",
+            "46 985 km",
+            "Essence"
+        ],
+        "images": [
+            "https://image-annonce.lacentrale.fr/1096x829/W900000007_STANDARD_0.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000007_STANDARD_1.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000007_STANDARD_2.jpg"
+        ]
+    },
+    {
+        "title": "RENAULT MEGANE IV phase 2",
+        "subtitle": "1.5 DCI 115 BUSINESS",
+        "price": "16 990 €",
+        "characteristics": [
+            "2022",
+            "Auto",
+            "83 100 km",
+            "Diesel"
+        ],
+        "images": [
+            "https://image-annonce.lacentrale.fr/1096x829/W900000008_STANDARD_0.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000008_STANDARD_1.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000008_STANDARD_2.jpg"
+        ]
+    },
+    {
+        "title": "RENAULT SCENIC IV",
+        "subtitle": "1.7 DCI 120 BUSINESS",
+        "price": "16 990 €",
+        "characteristics": [
+            "2019",
+            "Auto",
+            "95 300 km",
+            "Diesel"
+        ],
+        "images": [
+            "https://image-annonce.lacentrale.fr/1096x829/W900000009_STANDARD_0.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000009_STANDARD_1.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000009_STANDARD_2.jpg"
+        ]
+    },
+    {
+        "title": "RENAULT ZOE phase 2",
+        "subtitle": "110ch 52kWh BUSINESS",
+        "price": "16 400 €",
+        "characteristics": [
+            "2021",
+            "Auto",
+            "13 800 km",
+            "Électrique"
+        ],
+        "images": [
+            "https://image-annonce.lacentrale.fr/1096x829/W900000010_STANDARD_0.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000010_STANDARD_1.jpg",
+            "https://image-annonce.lacentrale.fr/1096x829/W900000010_STANDARD_2.jpg"
+        ]
+    },
+    {
+        "title": "Renault Arkana",
+        "subtitle": "Intens E-Tech 145 - 21B",
+        "price": "25 900 €",
+        "characteristics": [
+            "2022",
+            "23 500 km",
+            "Hybride"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000011_1_80000011exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Austral",
+        "subtitle": "Iconic esprit Alpine E-Tech hybrid 200",
+        "price": "41 500 €",
+        "characteristics": [
+            "2023",
+            "6 235 km",
+            "Hybride"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000012_1_80000012exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Austral",
+        "subtitle": "Techno esprit Alpine E-Tech hybrid 200",
+        "price": "31 000 €",
+        "characteristics": [
+            "2022",
+            "62 000 km",
+            "Hybride"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000013_11_80000013exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Captur",
+        "subtitle": "Business TCe 90 - 21",
+        "price": "16 300 €",
+        "characteristics": [
+            "2021",
+            "50 000 km",
+            "Essence"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000014_1_80000014exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Captur",
+        "subtitle": "Evolution TCe 90",
+        "price": "24 900 €",
+        "characteristics": [
+            "2024",
+            "100 km",
+            "Essence"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000015_1_80000015exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Captur",
+        "subtitle": "R.S. line mild hybrid 140",
+        "price": "20 690 €",
+        "characteristics": [
+            "2022",
+            "39 200 km",
+            "Essence"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000016_1_80000016exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Clio 5",
+        "subtitle": "Business E-Tech 140 - 21",
+        "price": "17 400 €",
+        "characteristics": [
+            "2021",
+            "17 300 km",
+            "Hybride"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000017_1_80000017exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Clio 5",
+        "subtitle": "Business TCe 90 - 21",
+        "price": "13 900 €",
+        "characteristics": [
+            "2021",
+            "43 813 km",
+            "Essence"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000018_1_80000018exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Clio 5",
+        "subtitle": "Techno TCe 140",
+        "price": "19 990 €",
+        "characteristics": [
+            "2023",
+            "7 000 km",
+            "Essence"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000019_1_80000019exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Kadjar",
+        "subtitle": "Edition One dCi 130 Energy",
+        "price": "11 900 €",
+        "characteristics": [
+            "2015",
+            "142 500 km",
+            "Diesel"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000020_1_80000020exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Kangoo",
+        "subtitle": "EXTRA Blue dCi 95",
+        "price": "14 900 €",
+        "characteristics": [
+            "2021",
+            "102 196 km",
+            "Diesel"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000021_1_80000021exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Kangoo",
+        "subtitle": "TCE 115 EDC",
+        "price": "10 000 €",
+        "characteristics": [
+            "2017",
+            "126 700 km",
+            "Essence"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000022_1_80000022exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Megane 4",
+        "subtitle": "GT-Line Megane IV  TCe 160 EDC FAP",
+        "price": "18 800 €",
+        "characteristics": [
+            "2019",
+            "46 985 km",
+            "Essence"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000023_1_80000023exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Megane 4",
+        "subtitle": "Evolution Blue dCi 115 EDC",
+        "price": "16 990 €",
+        "characteristics": [
+            "2022",
+            "82 540 km",
+            "Diesel"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000024_16_80000024exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Scenic 4",
+        "subtitle": "Business Blue dCi 120 EDC",
+        "price": "16 990 €",
+        "characteristics": [
+            "2019",
+            "95 300 km",
+            "Diesel"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000025_1_80000025exemple.jpg"
+        ]
+    },
+    {
+        "title": "Renault Zoe",
+        "subtitle": "Business R110 Achat Integral",
+        "price": "16 400 €",
+        "characteristics": [
+            "2021",
+            "13 800 km",
+            "Électrique"
+        ],
+        "images": [
+            "https://www.ouestfrance-auto.com/p/annonces/80000026_15_80000026exemple.jpg"
+        ]
+    }
+]

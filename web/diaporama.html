@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diaporama</title>
+<style>
+  :root {
+    --noir: #0e0f11;
+    --colonne: #16171a;
+    --texte: #f2f2ef;
+    --doux: #8d9097;
+    --trait: rgba(255, 255, 255, .1);
+    --accent: #f2c230;
+    /* Bahnschrift est installée sur Windows 10 et 11 : une police étroite, lisible de loin. */
+    --titrage: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif;
+    --corps: "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--noir); color: var(--texte); }
+  body { font-family: var(--corps); }
+  body.sans-curseur { cursor: none; }
+
+  .diapo { position: absolute; inset: 0; opacity: 0; transition: opacity .8s ease; }
+  .diapo.visible { opacity: 1; }
+
+  /* ---------- Véhicule : photo 4:3 sur toute la hauteur, colonne d'infos étroite ---------- */
+  /* La photo garde son format 4:3 tant que la colonne garde au moins 30 % de l'écran. */
+  .vehicule { display: grid; grid-template-columns: min(133.34vh, 70vw) minmax(0, 1fr); }
+
+  .photo { position: relative; overflow: hidden; background: #000; }
+  /* La photo est montrée en entière (jamais coupée) ; l'espace autour est rempli
+     par la même photo, floue et assombrie. */
+  .photo::before {
+    content: ""; position: absolute; inset: -6vh;
+    background: var(--fond) center / cover no-repeat;
+    filter: blur(28px) brightness(.55);
+    transition: background-image 1s ease;
+  }
+  .photo img {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: contain;
+    opacity: 0;
+    transition: opacity 1s ease;
+  }
+  .photo img.visible { opacity: 1; animation: zoom 16s ease-out forwards; }
+  @keyframes zoom { from { transform: scale(1); } to { transform: scale(1.05); } }
+  .photo .points { position: absolute; left: 3vh; bottom: 3vh; display: flex; gap: .7vh; }
+  .photo .points span { width: 3.2vh; height: .45vh; background: rgba(255, 255, 255, .4); }
+  .photo .points span.actif { background: #fff; }
+  .photo .secours { position: absolute; inset: 0; display: grid; place-items: center; background: #1c1d21; }
+  .photo .secours img { position: static; width: 28%; height: auto; opacity: .35; animation: none; }
+
+  /* Les tailles suivent la hauteur de l'écran (vh), plafonnées par la largeur de la colonne (cqw)
+     pour que le prix et le kilométrage tiennent sur une ligne, même sur un écran 4:3 ou 5:4.
+     Chaque taille est écrite deux fois : d'abord avec vw, que tous les navigateurs comprennent,
+     puis avec cqw. Un navigateur qui ne connaît pas cqw garde la première ligne au lieu de
+     revenir à la taille par défaut (16 px), illisible de loin. */
+  .infos {
+    background: var(--colonne);
+    display: flex; flex-direction: column;
+    padding: 4vh 3.2vh 0;
+    min-width: 0;
+    container-type: inline-size;
+  }
+  /* En-tête de la colonne : logo à gauche, numéro du véhicule à droite. */
+  .infos .tete { display: flex; align-items: center; justify-content: space-between; gap: 2.4vh; }
+  .infos .logo {
+    display: block; min-width: 0;
+    width: 76%; max-height: 13.5vh;
+    object-fit: contain; object-position: left center;
+  }
+  .infos .compteur {
+    flex: none;
+    font-family: var(--titrage); font-variant-numeric: tabular-nums; line-height: 1;
+    font-size: min(3.4vh, 1.4vw); font-size: min(3.4vh, 7cqw);
+    color: var(--doux); white-space: nowrap;
+  }
+  .infos .compteur b { color: var(--texte); font-weight: 700; }
+  .infos .garage { font-family: var(--titrage); font-size: min(4vh, 1.9vw); font-size: min(4vh, 9cqw); font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+
+  .infos .modele { margin-top: auto; padding-top: 3vh; }
+  .infos .marque {
+    font-family: var(--titrage); font-weight: 600; line-height: 1;
+    font-size: min(3.2vh, 1.4vw); font-size: min(3.2vh, 6.6cqw);
+    letter-spacing: .12em; text-transform: uppercase;
+    color: var(--accent);
+  }
+  .infos h1 {
+    font-family: var(--titrage);
+    font-size: min(8vh, 3.2vw); font-size: min(8vh, 15cqw);
+    line-height: 1; font-weight: 700;
+    margin-top: 1vh;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .infos .version {
+    font-size: min(3vh, 1.3vw); font-size: min(3vh, 6.2cqw);
+    line-height: 1.3; color: #b9bcc2;
+    margin-top: 1.4vh;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+
+  .infos dl { margin: 3.5vh 0 auto; }
+  .infos dl div {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 2vh;
+    padding: 1.3vh 0;
+    border-top: 1px solid var(--trait);
+    font-size: min(3.3vh, 1.4vw); font-size: min(3.3vh, 6.6cqw);
+    line-height: 1.2;
+  }
+  .infos dl div:last-child { border-bottom: 1px solid var(--trait); }
+  .infos dt { color: #a3a6ad; white-space: nowrap; }
+  /* Un libellé long (« Hybride rechargeable ») passe à la ligne au lieu de sortir de la colonne. */
+  .infos dd { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Bandeau du prix : sa hauteur suit le prix, sans étiquette ni marge vide. */
+  .infos .prix {
+    margin: 3vh -3.2vh 0;
+    padding: 2.6vh 3.2vh;
+    background: var(--accent);
+    color: #111;
+  }
+  .infos .prix b {
+    display: block;
+    font-family: var(--titrage);
+    font-size: min(9vh, 3.4vw); font-size: min(9vh, 16cqw);
+    line-height: .9; font-weight: 700;
+    white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Publicité ---------- */
+  .pub { background: #000; display: grid; place-items: center; }
+  .pub img, .pub video { width: 100%; height: 100%; object-fit: contain; }
+
+  .progression { position: fixed; left: 0; top: 0; height: .35vh; background: var(--accent); width: 0; z-index: 5; }
+
+  .vide { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--doux); font-size: 2.6vh; padding: 4vw; }
+  .vide b { display: block; color: var(--texte); font-family: var(--titrage); font-size: 4vh; margin-bottom: 1vh; }
+
+  .astuce {
+    position: fixed; top: 3vh; left: 3vh;
+    background: rgba(0, 0, 0, .7); color: #fff;
+    padding: 1vh 1.8vh; font-size: 1.7vh;
+    z-index: 10; transition: opacity .5s;
+  }
+  .astuce.cachee { opacity: 0; pointer-events: none; }
+
+  /* Écran en portrait : photo en haut, infos dessous. */
+  @media (max-aspect-ratio: 1/1) {
+    .vehicule { grid-template-columns: 1fr; grid-template-rows: 75vw 1fr; }
+    .infos { padding: 3vh 5vw 0; }
+    .infos .prix { margin: 3vh -5vw 0; padding: 2.4vh 5vw 2.8vh; }
+  }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div class="progression" id="progression"></div>
+<div class="astuce" id="astuce">Cliquez pour passer en plein écran</div>
+
+<script>
+const scene = document.getElementById('scene');
+const barre = document.getElementById('progression');
+const echapper = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let programme = { elements: [], reglages: {}, version: 0, jour: '' };
+let enAttente = null;   // nouveau programme, appliqué à la diapo suivante
+let index = -1;
+let minuteur = null;
+
+async function recuperer() {
+  try {
+    const rep = await fetch('/api/programme', { cache: 'no-store' });
+    return await rep.json();
+  } catch { return null; }
+}
+
+// Toutes les minutes, on regarde si les annonces ou les pubs ont changé.
+async function surveiller() {
+  const p = await recuperer();
+  if (p && (p.version !== programme.version || p.jour !== programme.jour)) {
+    if (!programme.elements.length) { programme = p; suivante(); }
+    else enAttente = p;
+  }
+}
+
+function prechargerSuivante() {
+  const el = programme.elements[(index + 1) % programme.elements.length];
+  if (el?.type === 'vehicule') el.vehicule.photos.slice(0, 3).forEach(src => { new Image().src = src; });
+}
+
+function animerBarre(ms) {
+  barre.style.transition = 'none';
+  barre.style.width = '0';
+  barre.offsetWidth;
+  barre.style.transition = `width ${ms}ms linear`;
+  barre.style.width = '100%';
+}
+
+// « Renault Megane IV phase 2 » → marque « Renault », modèle « Megane IV phase 2 ».
+function couper(titre) {
+  const i = titre.indexOf(' ');
+  return i < 0 ? ['', titre] : [titre.slice(0, i), titre.slice(i + 1)];
+}
+
+function fondFlou(diapo, src) {
+  if (src) diapo.querySelector('.photo').style.setProperty('--fond', `url("${encodeURI(src)}")`);
+}
+
+function diapoVehicule(v, position, total) {
+  const r = programme.reglages;
+  const d = document.createElement('div');
+  d.className = 'diapo vehicule';
+  const photos = v.photos.slice(0, 6);
+  const [marque, modele] = couper(v.titre);
+  const carac = [
+    ['Année', v.annee],
+    ['Kilométrage', v.km ? v.km.toLocaleString('fr-FR') + ' km' : ''],
+    ['Énergie', v.carburant],
+    ['Boîte', v.boite],
+  ].filter(c => c[1]);
+  d.innerHTML = `
+    <div class="photo">
+      ${photos.map((src, i) => `<img src="${echapper(src)}" alt="" class="${i === 0 ? 'visible' : ''}">`).join('')}
+      ${photos.length > 1 ? `<div class="points">${photos.map((_, i) => `<span class="${i === 0 ? 'actif' : ''}"></span>`).join('')}</div>` : ''}
+    </div>
+    <div class="infos">
+      <div class="tete">
+        ${r.logo ? `<img class="logo" src="/medias/${echapper(r.logo)}" alt="">` : `<div class="garage">${echapper(r.nomGarage)}</div>`}
+        <div class="compteur"><b>${position}</b> / ${total}</div>
+      </div>
+      <div class="modele">
+        <div class="marque">${echapper(marque)}</div>
+        <h1>${echapper(modele)}</h1>
+        <div class="version">${echapper(v.version)}</div>
+      </div>
+      <dl>${carac.map(([n, val]) => `<div><dt>${n}</dt><dd>${echapper(val)}</dd></div>`).join('')}</dl>
+      ${v.prix ? `<div class="prix"><b>${v.prix.toLocaleString('fr-FR')} €</b></div>` : ''}
+    </div>`;
+
+  fondFlou(d, photos[0]);
+
+  // Une photo qui ne charge pas est retirée de la rotation ; s'il n'en reste aucune, on met le logo.
+  d.querySelectorAll('.photo img').forEach(img => img.onerror = () => {
+    img.remove();
+    const cadre = d.querySelector('.photo');
+    if (cadre.querySelector('img')) return;
+    cadre.querySelector('.points')?.remove();
+    if (r.logo) cadre.insertAdjacentHTML('afterbegin', `<div class="secours"><img src="/medias/${echapper(r.logo)}" alt=""></div>`);
+  });
+
+  // Plusieurs photos : elles défilent pendant le temps du véhicule.
+  const duree = (r.dureeVehicule || 10) * 1000;
+  if (photos.length > 1) {
+    const pas = duree / Math.min(photos.length, 3);
+    let n = 0;
+    d._rotation = setInterval(() => {
+      const imgs = d.querySelectorAll('.photo img');
+      const points = d.querySelectorAll('.points span');
+      if (imgs.length < 2) return;
+      n = (n + 1) % imgs.length;
+      imgs.forEach((im, i) => im.classList.toggle('visible', i === n));
+      fondFlou(d, imgs[n].getAttribute('src'));
+      points.forEach((p, i) => p.classList.toggle('actif', i === n));
+    }, pas);
+  }
+  return { el: d, duree };
+}
+
+function diapoPub(p) {
+  const d = document.createElement('div');
+  d.className = 'diapo pub';
+  if (p.type === 'video') {
+    const v = document.createElement('video');
+    v.src = '/medias/' + p.fichier;
+    v.muted = true;
+    v.playsInline = true;
+    v.autoplay = true;
+    d.appendChild(v);
+    // La vidéo passe en entier ; on garde une limite au cas où elle ne finirait jamais.
+    return { el: d, duree: 5 * 60 * 1000, video: v };
+  }
+  const img = document.createElement('img');
+  img.src = '/medias/' + p.fichier;
+  d.appendChild(img);
+  return { el: d, duree: (p.duree || 8) * 1000 };
+}
+
+function suivante() {
+  clearTimeout(minuteur);
+  if (enAttente) { programme = enAttente; enAttente = null; index = -1; }
+  const els = programme.elements;
+  if (!els.length) {
+    scene.innerHTML = `<div class="vide"><div><b>Aucun véhicule à afficher</b>
+      Mettez à jour les annonces depuis la page d'accueil de l'appli.</div></div>`;
+    barre.style.width = '0';
+    return;
+  }
+  index = (index + 1) % els.length;
+  const el = els[index];
+  const vehicules = els.filter(e => e.type === 'vehicule');
+  const diapo = el.type === 'vehicule'
+    ? diapoVehicule(el.vehicule, vehicules.indexOf(el) + 1, vehicules.length)
+    : diapoPub(el.pub);
+
+  const anciennes = [...scene.children];
+  scene.appendChild(diapo.el);
+  // Lire une dimension force le navigateur à poser la diapo invisible : le fondu peut partir.
+  diapo.el.offsetWidth;
+  diapo.el.classList.add('visible');
+  setTimeout(() => anciennes.forEach(a => { clearInterval(a._rotation); a.remove(); }), 1000);
+
+  if (diapo.video) {
+    barre.style.transition = 'none';
+    barre.style.width = '0';
+    diapo.video.onloadedmetadata = () => animerBarre(diapo.video.duration * 1000);
+    diapo.video.onended = suivante;
+    diapo.video.onerror = suivante;
+    diapo.video.play().catch(() => {});
+  } else {
+    animerBarre(diapo.duree);
+  }
+  minuteur = setTimeout(suivante, diapo.duree);
+  prechargerSuivante();
+}
+
+// Plein écran au clic, curseur caché quand la souris ne bouge plus.
+const astuce = document.getElementById('astuce');
+document.addEventListener('click', () => document.documentElement.requestFullscreen?.().catch(() => {}));
+document.addEventListener('fullscreenchange', () => astuce.classList.toggle('cachee', !!document.fullscreenElement));
+setTimeout(() => astuce.classList.add('cachee'), 8000);
+let curseur;
+document.addEventListener('mousemove', () => {
+  document.body.classList.remove('sans-curseur');
+  clearTimeout(curseur);
+  curseur = setTimeout(() => document.body.classList.add('sans-curseur'), 3000);
+});
+
+(async () => {
+  programme = (await recuperer()) || programme;
+  suivante();
+  setInterval(surveiller, 60000);
+})();
+</script>
+</body>
+</html>

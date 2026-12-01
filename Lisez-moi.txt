@@ -1,0 +1,43 @@
+DIAPORAMA VO — mode d'emploi
+============================
+
+INSTALLATION (une seule fois)
+1. Copiez le dossier « DiaporamaVO » où vous voulez, par exemple dans « Documents ».
+2. Double-cliquez sur « Diaporama VO ». La page d'accueil s'ouvre dans le navigateur.
+   (Si Windows affiche « Windows a protégé votre ordinateur » : « Informations
+   complémentaires » puis « Exécuter quand même ».)
+3. Sur la page d'accueil, suivez « Installer le bouton Envoyer au diaporama » :
+   Ctrl + Maj + B pour afficher la barre des favoris, puis glissez le bouton dedans.
+4. Dans « Réglages », cochez « Lancer l'appli et le diaporama quand l'ordinateur s'allume ».
+
+METTRE À JOUR LES ANNONCES (quand le stock change)
+Sur chaque site où le garage publie (La Centrale, Zoomcar, Leboncoin…) :
+  1. Sur la page d'accueil, cliquez sur « Ouvrir la page du garage » à côté du site.
+  2. Quand les véhicules sont affichés, cliquez sur « Envoyer au diaporama » dans
+     la barre des favoris. Une fenêtre confirme le nombre de véhicules reçus.
+  3. S'il y a plusieurs pages d'annonces, faites-les toutes.
+
+Les véhicules vendus disparaissent tout seuls : ceux d'un site qui ne sont sur
+aucune des pages envoyées lors de sa mise à jour sont retirés du diaporama.
+
+Un nouveau site : cliquez sur le favori depuis la page du garage sur ce site,
+il s'ajoute tout seul à la liste (ou ajoutez-le dans « Réglages »).
+
+LES PUBLICITÉS
+Onglet « Publicités » : glissez une image (JPG, PNG) ou une vidéo (MP4).
+Pour chaque pub, vous pouvez choisir sa durée, une date de fin, la masquer ou la supprimer.
+Une pub passe tous les 3 véhicules (réglable dans « Réglages »).
+
+AFFICHER LE DIAPORAMA
+Bouton jaune « Ouvrir le diaporama », puis cliquez dans la page pour passer en plein écran.
+Touche Échap pour sortir du plein écran.
+
+À SAVOIR
+- Toutes les données (véhicules, pubs, logo) sont dans le dossier « donnees ».
+  Pour sauvegarder, copiez simplement ce dossier.
+- Diaporama sur un autre écran du même réseau (autre PC, télé, tablette) : ouvrez
+  l'adresse indiquée dans « Réglages », par exemple http://192.168.1.20:8642/diaporama.
+  L'administration, elle, ne s'ouvre que sur le PC vendeur.
+- Au premier lancement, Windows peut demander d'autoriser « Diaporama VO » sur le
+  réseau : cochez « Réseaux privés » et acceptez (sinon, seul le PC vendeur voit le diaporama).
+- En cas de souci, le fichier « donnees\journal.txt » indique ce qui s'est passé.

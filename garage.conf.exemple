@@ -1,0 +1,15 @@
+# Réglages de départ d'un garage, lus par ./construire.sh.
+# Copier ce fichier en garage.conf (jamais publié, voir .gitignore) et le remplir.
+# Tout reste modifiable ensuite dans l'administration, onglet Réglages.
+
+# Nom affiché quand aucun logo n'est choisi.
+NOM_GARAGE="Garage Exemple"
+
+# Logo affiché en haut de chaque véhicule (PNG, de préférence détouré). Facultatif.
+LOGO=""
+
+# Pages des annonces du garage sur chaque site. Une adresse vide est remplie
+# toute seule la première fois que le favori est cliqué sur ce site.
+LIEN_LACENTRALE="https://pros.lacentrale.fr/C000000"
+LIEN_ZOOMCAR="https://zoomcar.fr/pro/garage-exemple-ville-v999/nos-occasions-galerie/"
+LIEN_LEBONCOIN=""

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mise à jour des annonces</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  main { max-width: 560px; padding-top: 64px; }
+  .boite { background: var(--surface); border: 1px solid var(--trait); padding: 28px 28px 24px; }
+  .boite h2 { font-size: 20px; margin-bottom: 6px; }
+  .boite.ok { border-top: 3px solid var(--ok); }
+  .boite.ko { border-top: 3px solid var(--alerte); }
+  .chiffres { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--trait); margin: 20px 0; }
+  .chiffres div { padding: 12px 14px; }
+  .chiffres div + div { border-left: 1px solid var(--trait); }
+  .chiffres b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .chiffres span { color: var(--doux); font-size: 13px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="boite" id="boite"><h2>Réception des annonces…</h2></div>
+</main>
+<script>
+const noms = { lacentrale: 'La Centrale', ouestfrance: 'Zoomcar' };
+const boite = document.getElementById('boite');
+
+function afficher(html, classe) { boite.className = 'boite ' + (classe || ''); boite.innerHTML = html; }
+
+async function importer() {
+  const brut = location.hash.slice(1);
+  // On efface les données de l'adresse : un rechargement de la page ne réimporte pas.
+  history.replaceState(null, '', '/importer');
+  if (!brut) {
+    afficher(`<h2>Rien à importer</h2>
+      <p class="doux">Cette page s'ouvre toute seule quand vous cliquez sur le favori
+      « Envoyer au diaporama » depuis La Centrale ou Zoomcar.</p>
+      <div class="actions"><a class="bouton plein" href="/admin">Retour à l'accueil</a></div>`);
+    return;
+  }
+  let donnees;
+  try { donnees = JSON.parse(decodeURIComponent(brut)); }
+  catch { return echec('Les données reçues sont abîmées. Recliquez sur le favori.'); }
+
+  const rep = await fetch('/api/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(donnees),
+  });
+  const res = await rep.json();
+  if (!rep.ok) return echec(res.erreur);
+
+  const site = res.site || noms[donnees.source] || donnees.source;
+  afficher(`<h2>${res.recus} véhicules reçus de ${site}</h2>
+    <div class="chiffres">
+      <div><b>${res.nouveaux}</b><span>nouveaux</span></div>
+      <div><b>${res.modifies}</b><span>prix changés</span></div>
+      <div><b>${res.disparus}</b><span>retirés (vendus)</span></div>
+    </div>
+    <p class="doux">Le diaporama se met à jour tout seul dans la minute.<br>
+    S'il y a d'autres pages d'annonces sur ${site}, ouvrez-les et recliquez sur le favori.</p>
+    <div class="actions">
+      <a class="bouton plein" href="/admin">Voir la liste des véhicules</a>
+      <button class="bouton" onclick="window.close()">Fermer cette fenêtre</button>
+    </div>`, 'ok');
+}
+
+function echec(msg) {
+  afficher(`<h2>L'import n'a pas marché</h2>
+    <p>${echapper(msg)}</p>
+    <div class="actions"><a class="bouton" href="/admin">Retour à l'accueil</a></div>`, 'ko');
+}
+const echapper = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+importer().catch(e => echec(e.message));
+</script>
+</body>
+</html>

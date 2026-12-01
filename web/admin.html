@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diaporama VO</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="entete">
+  <div class="interieur">
+    <div class="marque"><img id="logo" alt="" hidden><span id="nomGarage">Diaporama VO</span></div>
+    <nav class="onglets">
+      <button data-onglet="maj" class="actif">Mise à jour</button>
+      <button data-onglet="vehicules">Véhicules<span class="nb" id="nbVehicules"></span></button>
+      <button data-onglet="pubs">Publicités<span class="nb" id="nbPubs"></span></button>
+      <button data-onglet="reglages">Réglages</button>
+    </nav>
+    <a class="bouton plein" href="/diaporama" target="diaporama">Ouvrir le diaporama</a>
+  </div>
+</header>
+
+<main>
+  <!-- Mise à jour -->
+  <section id="maj">
+    <div class="alerte" id="alerteAncien" hidden>
+      Les annonces n'ont pas été mises à jour depuis plusieurs jours : les véhicules vendus sont peut-être encore affichés.
+    </div>
+
+    <div class="bloc">
+      <h2>Mise à jour des annonces</h2>
+      <p class="intro">Avec le bouton <b>Envoyer au diaporama</b> de la barre des favoris, sur chaque site où le garage publie.</p>
+      <table class="sites-maj" id="tableSites"></table>
+      <ol class="etapes">
+        <li>Ouvrez la page du garage sur le site avec le bouton ci-dessus et attendez que les véhicules s'affichent.</li>
+        <li>Cliquez sur <b>Envoyer au diaporama</b> dans la barre des favoris. Une fenêtre confirme le nombre de véhicules reçus.</li>
+        <li>S'il y a plusieurs pages d'annonces, faites-les <b>toutes</b>, l'une après l'autre.</li>
+      </ol>
+      <p class="doux"><b>Véhicules vendus :</b> ils disparaissent tout seuls. Quand vous mettez à jour un site, les véhicules
+        de ce site qui ne sont sur aucune des pages envoyées (dans les 2 heures) sont retirés du diaporama.
+        C'est pour ça qu'il faut envoyer toutes les pages. Ils restent visibles 30 jours dans l'onglet « Véhicules », marqués « Vendu ».</p>
+      <p class="doux"><b>Un autre site</b> (Leboncoin, ou un site pas dans la liste) : cliquez simplement sur le favori depuis la page du garage sur ce site.
+        Il s'ajoute tout seul à la liste. Vous pouvez aussi l'ajouter dans « Réglages ».</p>
+    </div>
+
+    <div class="bloc">
+      <h2>Installer le bouton du navigateur</h2>
+      <p class="intro">Une seule fois, sur chaque ordinateur qui fait les mises à jour.</p>
+      <div class="installation">
+        <ol>
+          <li>Affichez la barre des favoris : <b>Ctrl + Maj + B</b>.</li>
+          <li>Faites glisser le bouton ci-contre dans cette barre, avec la souris.</li>
+        </ol>
+        <a class="favori" id="favori" href="#" title="Faites glisser ce bouton dans la barre des favoris"
+           onclick="alert('Ne cliquez pas ici : faites glisser ce bouton dans la barre des favoris, en haut du navigateur.'); return false;">Envoyer au diaporama</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Véhicules -->
+  <section id="vehicules" hidden>
+    <h2>Véhicules</h2>
+    <p class="intro" id="resumeVehicules"></p>
+    <div class="outils">
+      <span class="doux">Trier</span>
+      <span class="groupe">
+        <button class="bouton petit" data-tri="marque">Modèle</button>
+        <button class="bouton petit" data-tri="prix">Prix</button>
+        <button class="bouton petit" data-tri="recent">Arrivée</button>
+      </span>
+    </div>
+    <div id="listeVehicules"></div>
+  </section>
+
+  <!-- Publicités -->
+  <section id="pubs" hidden>
+    <h2>Publicités</h2>
+    <p class="intro" id="resumePubs"></p>
+    <div class="depot" id="depot">
+      <strong>Ajouter une publicité</strong> — glissez une image (JPG, PNG) ou une vidéo (MP4) ici, ou cliquez pour choisir un fichier.
+      <input type="file" id="fichierPub" accept="image/*,video/mp4,video/webm" multiple hidden>
+    </div>
+    <div id="listePubs"></div>
+  </section>
+
+  <!-- Réglages -->
+  <section id="reglages" hidden>
+    <h2>Réglages</h2>
+    <p class="intro">Ce qui s'affiche sur l'écran et comment.</p>
+    <form class="formulaire bloc" id="formReglages">
+      <div class="champ"><label for="r-nom">Nom du garage<small>Affiché si aucun logo n'est choisi.</small></label>
+        <input type="text" id="r-nom" name="nomGarage" required></div>
+      <div class="champ"><label for="r-duree">Durée par véhicule<small>En secondes.</small></label>
+        <input type="number" id="r-duree" name="dureeVehicule" min="3" max="120" required></div>
+      <div class="champ"><label for="r-pub">Fréquence des publicités<small>Une publicité tous les … véhicules.</small></label>
+        <input type="number" id="r-pub" name="pubTousLes" min="1" max="50" required></div>
+      <div class="actions-form"><button class="bouton plein">Enregistrer</button></div>
+    </form>
+
+    <h2>Sites d'annonces</h2>
+    <p class="intro">Les sites où le garage publie ses véhicules, avec l'adresse de la page des annonces du garage.</p>
+    <form class="formulaire bloc" id="formSites">
+      <div id="listeSites"></div>
+      <div class="actions-form">
+        <button class="bouton plein">Enregistrer les sites</button>
+        <button type="button" class="bouton" id="ajouterSite">Ajouter un site</button>
+      </div>
+    </form>
+
+    <div class="formulaire">
+      <div class="champ"><label>Diaporama sur un autre écran<small>Sur un autre ordinateur, une télé ou une tablette du même réseau, ouvrez cette adresse dans le navigateur. L'administration, elle, ne s'ouvre que sur ce PC.</small></label>
+        <div id="adressesReseau" class="doux"></div>
+      </div>
+      <div class="champ"><label for="autoZoomcar">Lecture automatique de Zoomcar<small>Essaie de lire Zoomcar tout seul toutes les 2 heures. Le site la bloque souvent : dans ce cas, utilisez le favori.</small></label>
+        <span><label class="interrupteur"><input type="checkbox" id="autoZoomcar"><span></span></label></span>
+      </div>
+      <div class="champ"><label>Logo<small>Image affichée en haut de chaque véhicule.</small></label>
+        <div class="logo">
+          <img id="apercuLogo" alt="" hidden>
+          <label class="bouton">Choisir une image…<input type="file" id="fichierLogo" accept="image/*" hidden></label>
+        </div>
+      </div>
+      <div class="champ" id="champDemarrage" hidden><label for="demarrage">Lancement automatique<small>Ouvre le diaporama quand l'ordinateur s'allume.</small></label>
+        <span><label class="interrupteur"><input type="checkbox" id="demarrage"><span></span></label></span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="pied-page doux">Diaporama VO · version <span id="versionAppli">?</span></footer>
+
+<div class="message" id="message"></div>
+
+<script>
+const nomSite = id => (etat.reglages.sites || []).find(s => s.id === id)?.nom || id;
+let etat = null;
+
+const $ = s => document.querySelector(s);
+const echapper = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const euros = n => n ? n.toLocaleString('fr-FR') + ' €' : '';
+const kms = n => n ? n.toLocaleString('fr-FR') + ' km' : '';
+const aujourdhui = () => new Date().toISOString().slice(0, 10);
+
+function dire(texte, erreur) {
+  const m = $('#message');
+  m.textContent = texte;
+  m.classList.toggle('erreur', !!erreur);
+  m.classList.add('visible');
+  clearTimeout(dire.t);
+  dire.t = setTimeout(() => m.classList.remove('visible'), 2500);
+}
+
+async function api(url, options = {}) {
+  const rep = await fetch(url, options);
+  const res = await rep.json().catch(() => ({}));
+  if (!rep.ok) { dire(res.erreur || 'Erreur', true); throw new Error(res.erreur); }
+  return res;
+}
+const envoyer = (url, corps) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+
+function depuis(date) {
+  if (!date || date.startsWith('0001')) return 'Jamais mis à jour';
+  const min = Math.round((Date.now() - new Date(date)) / 60000);
+  if (min < 2) return "Mis à jour à l'instant";
+  if (min < 60) return `Mis à jour il y a ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `Mis à jour il y a ${h} h`;
+  const j = Math.round(h / 24);
+  return `Mis à jour il y a ${j} jour${j > 1 ? 's' : ''}`;
+}
+
+// ---------- Onglets ----------
+document.querySelectorAll('[data-onglet]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-onglet]').forEach(x => x.classList.toggle('actif', x === b));
+  document.querySelectorAll('main > section').forEach(s => s.hidden = s.id !== b.dataset.onglet);
+  try { localStorage.setItem('onglet', b.dataset.onglet); } catch {}
+});
+try {
+  const o = location.hash.slice(1) || localStorage.getItem('onglet');
+  if (o) document.querySelector(`[data-onglet="${o}"]`)?.click();
+  scrollTo(0, 0);
+} catch {}
+
+// ---------- Chargement ----------
+async function charger() {
+  etat = await api('/api/etat');
+  const r = etat.reglages;
+  $('#nomGarage').textContent = r.nomGarage;
+  document.title = r.nomGarage + ' · Diaporama';
+  for (const img of [$('#logo'), $('#apercuLogo')]) {
+    img.hidden = !r.logo;
+    if (r.logo) img.src = '/medias/' + r.logo;
+  }
+  $('#versionAppli').textContent = etat.versionAppli;
+
+  const di = etat.dernierImport || {};
+  afficherSites(r, di);
+  $('#autoZoomcar').checked = !!r.autoZoomcar;
+  const adresses = (etat.adressesReseau || []).map(ip => `http://${ip}:${etat.port}/diaporama`);
+  $('#adressesReseau').innerHTML = adresses.length
+    ? adresses.map(a => `<div><b style="color:var(--texte); user-select:all">${echapper(a)}</b></div>`).join('')
+    : 'Ce PC n\'est relié à aucun réseau.';
+  // La liste n'est pas redessinée pendant qu'on la modifie (sinon les changements non enregistrés disparaissent).
+  if (!sitesModifies) afficherReglagesSites(r.sites || []);
+  const plusRecent = Math.max(...Object.values(di).map(d => +new Date(d)), 0);
+  $('#alerteAncien').hidden = !plusRecent || Date.now() - plusRecent < 3 * 86400000;
+
+  const f = $('#formReglages');
+  for (const [k, v] of Object.entries(r)) if (f.elements[k] && document.activeElement !== f.elements[k]) f.elements[k].value = v;
+
+  afficherVehicules();
+  afficherPubs();
+}
+
+// ---------- Sites : page d'accueil ----------
+function afficherSites(r, di) {
+  const auto = etat.auto || {};
+  const lignes = (r.sites || []).map(site => {
+    let etatSite = depuis(di[site.id]);
+    let couleur = '';
+    let bouton = '';
+    // Zoomcar, si la lecture automatique est cochée : son état et un bouton pour la lancer.
+    if (site.id === 'ouestfrance' && r.autoZoomcar) {
+      if (auto.erreur) { etatSite += ` · lecture automatique impossible (${auto.erreur})`; couleur = 'var(--alerte)'; }
+      bouton = `<button class="bouton lien" data-auto ${auto.enCours ? 'disabled' : ''}>${auto.enCours ? 'Lecture…' : 'Lire maintenant'}</button>`;
+    }
+    const lien = site.lien
+      ? `<a class="bouton" target="_blank" href="${echapper(site.lien)}">Ouvrir la page du garage</a>`
+      : `<span class="doux">Adresse à renseigner dans Réglages</span>`;
+    return `<tr>
+      <td>${echapper(site.nom)}</td>
+      <td class="doux" style="color:${couleur}">${echapper(etatSite)}</td>
+      <td class="nombre">${bouton} ${lien}</td>
+    </tr>`;
+  });
+  $('#tableSites').innerHTML = lignes.join('') || '<tr><td class="doux">Aucun site : ajoutez-en dans Réglages.</td></tr>';
+}
+
+$('#tableSites').addEventListener('click', async e => {
+  if (!e.target.closest('[data-auto]')) return;
+  e.target.disabled = true;
+  e.target.textContent = 'Lecture…';
+  try {
+    const r = await api('/api/zoomcar', { method: 'POST' });
+    dire(`${r.recus} véhicules lus : ${r.nouveaux} nouveaux, ${r.disparus} vendus`);
+  } finally {
+    charger();
+  }
+});
+
+// ---------- Véhicules ----------
+function afficherVehicules() {
+  const vs = etat.vehicules;
+  const enLigne = vs.filter(v => v.enLigne);
+  const vendus = vs.filter(v => !v.enLigne);
+  const affiches = enLigne.filter(v => !v.masque).length;
+  $('#nbVehicules').textContent = affiches;
+  $('#resumeVehicules').textContent = vs.length
+    ? `${affiches} affichés sur ${enLigne.length} en ligne` + (vendus.length ? `, ${vendus.length} plus en ligne (vendus).` : '.')
+    : '';
+
+  if (!vs.length) {
+    $('#listeVehicules').innerHTML = `<div class="vide">Aucun véhicule pour l'instant. Faites une première mise à jour depuis l'onglet « Mise à jour ».</div>`;
+    return;
+  }
+  $('#listeVehicules').innerHTML = `
+    <table>
+      <thead><tr>
+        <th></th><th>Véhicule</th><th class="nombre col-option">Année</th><th class="nombre col-option">Kilométrage</th>
+        <th class="nombre">Prix</th><th class="col-option">Annonces</th><th>Affiché</th><th>Ordre</th>
+      </tr></thead>
+      <tbody>${[...enLigne, ...vendus].map((v, i) => `
+        <tr class="${v.masque || !v.enLigne ? 'eteint' : ''}">
+          <td><img class="vignette" src="${echapper(v.photos?.[0] || '')}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+          <td><div class="nom">${echapper(v.titre)}</div><div class="sous">${[v.version, v.carburant, v.boite].filter(Boolean).map(echapper).join(' · ')}</div></td>
+          <td class="nombre col-option">${v.annee || ''}</td>
+          <td class="nombre col-option">${kms(v.km)}</td>
+          <td class="nombre"><b>${euros(v.prix)}</b></td>
+          <td class="sites col-option">${v.sources.map(s => `<a href="${echapper(v.liens[s])}" target="_blank">${echapper(nomSite(s))}</a>`).join('')}</td>
+          <td>${v.enLigne
+            ? `<label class="interrupteur" title="Afficher dans le diaporama"><input type="checkbox" data-afficher="${v.id}" ${v.masque ? '' : 'checked'}><span></span></label>`
+            : `<span class="etiquette">Vendu</span>`}</td>
+          <td>${v.enLigne ? `<span class="ordre"><button data-monter="${i}" title="Monter">▲</button><button data-descendre="${i}" title="Descendre">▼</button></span>` : ''}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+$('#listeVehicules').addEventListener('change', async e => {
+  const id = e.target.dataset.afficher;
+  if (!id) return;
+  await envoyer('/api/vehicules/' + id, { masque: !e.target.checked });
+  dire(e.target.checked ? 'Véhicule affiché' : 'Véhicule retiré du diaporama');
+  charger();
+});
+
+const vehiculesEnLigne = () => etat.vehicules.filter(v => v.enLigne);
+
+async function enregistrerOrdre(type, liste) {
+  await envoyer('/api/ordre', { type, ids: liste.map(x => x.id) });
+  charger();
+}
+
+function deplacer(liste, b) {
+  const i = +(b.dataset.monter ?? b.dataset.descendre);
+  const j = b.dataset.monter !== undefined ? i - 1 : i + 1;
+  if (j < 0 || j >= liste.length) return false;
+  [liste[i], liste[j]] = [liste[j], liste[i]];
+  return true;
+}
+
+$('#listeVehicules').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  const liste = vehiculesEnLigne();
+  if (b && deplacer(liste, b)) enregistrerOrdre('vehicules', liste);
+});
+
+document.querySelectorAll('[data-tri]').forEach(b => b.onclick = async () => {
+  const liste = vehiculesEnLigne();
+  const tri = b.dataset.tri;
+  if (tri === 'marque') liste.sort((a, b) => a.titre.localeCompare(b.titre, 'fr') || a.prix - b.prix);
+  if (tri === 'prix') liste.sort((a, b) => a.prix - b.prix);
+  if (tri === 'recent') liste.sort((a, b) => new Date(b.ajouteLe) - new Date(a.ajouteLe));
+  await enregistrerOrdre('vehicules', liste);
+  dire('Ordre enregistré');
+});
+
+// ---------- Publicités ----------
+function afficherPubs() {
+  const ps = etat.pubs;
+  const jour = aujourdhui();
+  const actives = ps.filter(p => p.active && !(p.fin && p.fin < jour));
+  $('#nbPubs').textContent = actives.length;
+  $('#resumePubs').textContent = `Une publicité passe tous les ${etat.reglages.pubTousLes} véhicules, chacune à son tour, dans l'ordre ci-dessous.`;
+  if (!ps.length) {
+    $('#listePubs').innerHTML = `<div class="vide">Aucune publicité pour l'instant.</div>`;
+    return;
+  }
+  $('#listePubs').innerHTML = `<div class="grille">${ps.map((p, i) => {
+    const terminee = p.fin && p.fin < jour;
+    const media = p.type === 'video'
+      ? `<video class="media" src="/medias/${p.fichier}" muted preload="metadata"></video>`
+      : `<img class="media" src="/medias/${p.fichier}" alt="">`;
+    return `
+    <div class="pub ${p.active && !terminee ? '' : 'eteinte'}" data-id="${p.id}">
+      ${media}
+      <div class="corps">
+        <div class="tete">
+          <input class="titre" data-champ="nom" value="${echapper(p.nom)}" aria-label="Nom de la publicité">
+          <button class="bouton lien petit" data-supprimer>Supprimer</button>
+        </div>
+        <div class="ligne">${p.type === 'video'
+          ? '<span>Vidéo, passe en entier</span>'
+          : `<span>Durée</span><span><input type="number" min="2" max="120" data-champ="duree" value="${p.duree}"> s</span>`}</div>
+        <div class="ligne"><span>Jusqu'au${terminee ? ' <span class="etiquette">terminée</span>' : ''}</span><input type="date" data-champ="fin" value="${p.fin || ''}"></div>
+        <div class="pied">
+          <span class="ordre"><button data-monter="${i}" title="Avancer">◀</button><button data-descendre="${i}" title="Reculer">▶</button></span>
+          <label>Affichée <span class="interrupteur"><input type="checkbox" data-champ="active" ${p.active ? 'checked' : ''}><span></span></span></label>
+        </div>
+      </div>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+$('#listePubs').addEventListener('change', async e => {
+  const champ = e.target.dataset.champ;
+  if (!champ) return;
+  const id = e.target.closest('[data-id]').dataset.id;
+  const val = champ === 'active' ? e.target.checked : champ === 'duree' ? +e.target.value : e.target.value;
+  await envoyer('/api/pubs/' + id, { [champ]: val });
+  dire('Enregistré');
+  charger();
+});
+
+$('#listePubs').addEventListener('click', async e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.hasAttribute('data-supprimer')) {
+    if (!confirm('Supprimer cette publicité ?')) return;
+    await api('/api/pubs/' + b.closest('[data-id]').dataset.id, { method: 'DELETE' });
+    dire('Publicité supprimée');
+    return charger();
+  }
+  const liste = [...etat.pubs];
+  if (deplacer(liste, b)) enregistrerOrdre('pubs', liste);
+});
+
+async function televerser(url, fichier) {
+  const fd = new FormData();
+  fd.append('fichier', fichier);
+  return api(url, { method: 'POST', body: fd });
+}
+
+async function ajouterPubs(fichiers) {
+  for (const f of fichiers) {
+    dire(`Envoi de « ${f.name} »…`);
+    await televerser('/api/pubs', f);
+  }
+  dire(fichiers.length > 1 ? 'Publicités ajoutées' : 'Publicité ajoutée');
+  charger();
+}
+
+const depot = $('#depot');
+depot.onclick = () => $('#fichierPub').click();
+$('#fichierPub').onchange = e => { ajouterPubs([...e.target.files]); e.target.value = ''; };
+depot.ondragover = e => { e.preventDefault(); depot.classList.add('survol'); };
+depot.ondragleave = () => depot.classList.remove('survol');
+depot.ondrop = e => { e.preventDefault(); depot.classList.remove('survol'); ajouterPubs([...e.dataTransfer.files]); };
+
+// ---------- Réglages ----------
+// Le serveur remplace tous les réglages d'un coup : on part de ceux en cours.
+async function enregistrerReglages(changements, message) {
+  await envoyer('/api/reglages', { ...etat.reglages, ...changements });
+  dire(message || 'Réglages enregistrés');
+  charger();
+}
+
+$('#formReglages').onsubmit = e => {
+  e.preventDefault();
+  const f = e.target.elements;
+  enregistrerReglages({
+    nomGarage: f.nomGarage.value,
+    dureeVehicule: +f.dureeVehicule.value,
+    pubTousLes: +f.pubTousLes.value,
+  });
+};
+
+$('#autoZoomcar').onchange = e => enregistrerReglages({ autoZoomcar: e.target.checked },
+  e.target.checked ? 'Lecture automatique de Zoomcar activée' : 'Lecture automatique désactivée');
+
+// ---------- Réglages : liste des sites ----------
+function ligneSite(site) {
+  return `<div class="champ site" data-id="${echapper(site.id || '')}">
+    <input type="text" data-champ="nom" placeholder="Nom du site" value="${echapper(site.nom || '')}" required>
+    <span class="ligne-site">
+      <input type="url" data-champ="lien" placeholder="https://… (page des annonces du garage)" value="${echapper(site.lien || '')}">
+      <button type="button" class="bouton lien petit" data-retirer>Retirer</button>
+    </span>
+  </div>`;
+}
+
+function afficherReglagesSites(sites) {
+  $('#listeSites').innerHTML = sites.map(ligneSite).join('');
+}
+
+let sitesModifies = false;
+$('#listeSites').addEventListener('input', () => { sitesModifies = true; });
+
+function sitesDuFormulaire() {
+  return [...document.querySelectorAll('#listeSites .site')].map(l => ({
+    id: l.dataset.id,
+    nom: l.querySelector('[data-champ=nom]').value,
+    lien: l.querySelector('[data-champ=lien]').value,
+  }));
+}
+
+async function enregistrerSites(message) {
+  await enregistrerReglages({ sites: sitesDuFormulaire() }, message);
+  sitesModifies = false;
+  afficherReglagesSites(etat.reglages.sites || []);
+}
+
+$('#ajouterSite').onclick = () => {
+  sitesModifies = true;
+  $('#listeSites').insertAdjacentHTML('beforeend', ligneSite({}));
+  $('#listeSites .site:last-child input').focus();
+};
+
+// Retirer enregistre tout de suite : pas besoin de cliquer ensuite sur « Enregistrer les sites ».
+$('#listeSites').addEventListener('click', e => {
+  if (!e.target.closest('[data-retirer]')) return;
+  const ligne = e.target.closest('.site');
+  const nom = ligne.querySelector('[data-champ=nom]').value || 'ce site';
+  if (!confirm(`Retirer « ${nom} » de la liste ? Ses véhicules restent jusqu'à leur disparition des autres sites.`)) return;
+  ligne.remove();
+  enregistrerSites(`« ${nom} » retiré`);
+});
+
+$('#formSites').onsubmit = e => {
+  e.preventDefault();
+  enregistrerSites('Sites enregistrés');
+};
+
+$('#fichierLogo').onchange = async e => {
+  if (!e.target.files[0]) return;
+  await televerser('/api/logo', e.target.files[0]);
+  e.target.value = '';
+  dire('Logo changé');
+  charger();
+};
+
+api('/api/demarrage').then(r => {
+  $('#champDemarrage').hidden = !r.possible;
+  $('#demarrage').checked = r.actif;
+});
+$('#demarrage').onchange = async e => {
+  const r = await envoyer('/api/demarrage', { actif: e.target.checked });
+  e.target.checked = r.actif;
+  dire(r.actif ? "Le diaporama s'ouvrira au démarrage" : 'Lancement automatique désactivé');
+};
+
+// ---------- Favori ----------
+api('/api/favori').then(r => { $('#favori').href = 'javascript:' + encodeURIComponent(r.code); });
+
+charger();
+// Rafraîchit la liste après un import fait dans une autre fenêtre.
+window.addEventListener('focus', charger);
+</script>
+</body>
+</html>
