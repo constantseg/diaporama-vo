@@ -329,7 +329,7 @@ function couper(titre) {
 // ---------- Photos ----------
 // Chaque photo est dessinée une seule fois dans un canvas opaque à la taille du cadre :
 // un fond fait de la même photo réduite à 48 points de large puis agrandie (floue d'elle-même,
-// assombrie), et la photo entière par-dessus, avec le meilleur lissage du navigateur.
+// assombrie), et la photo entière par-dessus.
 // Une seule image opaque par photo pour la carte graphique, au lieu d'un fond et d'une photo
 // superposés : deux fois moins de points à composer à chaque image, ce qui compte sur un Pi 3.
 const petit = document.createElement('canvas');
@@ -351,8 +351,12 @@ function dessinerPhoto(canvas, img) {
   ctx.drawImage(petit, 0, 0, w, h);
   ctx.fillStyle = 'rgba(0, 0, 0, .45)';
   ctx.fillRect(0, 0, w, h);
-  ctx.imageSmoothingQuality = 'high';
+  // Photo réduite (Zoomcar, 1920 × 1440) : lissage 'high', qui passe par des mipmaps, net.
+  // Photo agrandie (La Centrale, 1096 × 829 dans un cadre de 1436 × 1080) : lissage bilinéaire,
+  // comme le fond. En 'high', un agrandissement demande un filtre bicubique que la carte
+  // graphique du Raspberry Pi 3 (VC4) n'exécute pas : la photo manquait, seul le fond restait.
   const r = Math.min(w / iw, h / ih);
+  ctx.imageSmoothingQuality = r < 1 ? 'high' : 'low';
   ctx.drawImage(img, (w - iw * r) / 2, (h - ih * r) / 2, iw * r, ih * r);
 }
 
