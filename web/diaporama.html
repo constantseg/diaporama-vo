@@ -21,14 +21,16 @@
   body { font-family: var(--corps); }
   body.sans-curseur, body.sans-curseur * { cursor: none !important; }
 
-  .diapo { position: absolute; inset: 0; opacity: 0; transition: opacity 1s ease-in-out; }
+  /* z-index : chaque diapo reste d'un bloc, entièrement au-dessus de la précédente. */
+  .diapo { position: absolute; inset: 0; z-index: 0; opacity: 0; transition: opacity 1s ease-in-out; }
   .diapo.visible { opacity: 1; }
 
   /* ---------- Véhicule : photo 4:3 sur toute la hauteur, colonne d'infos étroite ---------- */
   /* La photo garde son format 4:3 tant que la colonne garde au moins 30 % de l'écran. */
   .vehicule { display: grid; grid-template-columns: min(133.34vh, 70vw) minmax(0, 1fr); }
 
-  .photo { position: relative; overflow: hidden; background: #000; }
+  /* Sans fond : entre deux véhicules, la photo du précédent reste visible sous la nouvelle. */
+  .photo { position: relative; overflow: hidden; }
   /* Chaque photo est une couche : la photo entière (jamais coupée), sur un fond fait de la
      même photo réduite à 48 × 36 points puis agrandie, ce qui la rend floue sans filtre CSS.
      Passer d'une photo à l'autre ne fait que croiser l'opacité de deux couches déjà prêtes :
@@ -46,8 +48,19 @@
      est agrandie à chaque image. La photo qui s'en va garde son zoom jusqu'à être recouverte. */
   .complet .photo .couche.zoom canvas { animation: zoom var(--zoom, 12s) linear forwards; }
   @keyframes zoom { from { transform: scale(1); } to { transform: scale(1.05); } }
-  /* Version complète : d'un véhicule (ou d'une pub) à l'autre sans fondu, d'un coup. */
+  /* Version complète : jamais de fondu de tout l'écran (deux écrans entiers à composer).
+     D'un véhicule au suivant, seule la nouvelle photo vient en fondu par-dessus l'ancienne,
+     comme entre deux photos d'un même véhicule, et le texte de la colonne monte en apparaissant.
+     Avant ou après une pub : d'un coup. */
   .complet .diapo { transition: none; }
+  .photo .couche.entree.visible { transition-duration: .8s; }
+  .vehicule.entree .compteur, .vehicule.entree .modele, .vehicule.entree dl, .vehicule.entree .prix {
+    animation: entree .7s cubic-bezier(.2, .7, .2, 1) both;
+  }
+  .vehicule.entree .modele { animation-delay: .05s; }
+  .vehicule.entree dl { animation-delay: .12s; }
+  .vehicule.entree .prix { animation-delay: .19s; }
+  @keyframes entree { from { opacity: 0; transform: translateY(1.8vh); } }
   /* Animations légères (rendu sans carte graphique, ou mesuré trop lent) : fondus courts, pas de zoom. */
   .leger .diapo { transition-duration: .5s; }
   .leger .photo .couche.visible { transition-duration: .6s; }
@@ -437,7 +450,7 @@ async function montrerPhoto(d, n) {
   if (!nouvelle || nouvelle.classList.contains('visible')) return;
   if (!await preparer(nouvelle)) { retirerPhoto(d, nouvelle); return; }
   if (!d.isConnected) return;
-  nouvelle.classList.remove('immediat');
+  nouvelle.classList.remove('immediat', 'entree');
   nouvelle.classList.add('prete');
   await deuxImages();
   if (!d.isConnected) return;
@@ -451,9 +464,9 @@ async function montrerPhoto(d, n) {
   setTimeout(() => {
     nouvelle.classList.remove('prete');
     // L'ancienne photo, entièrement recouverte, disparaît d'un coup sans qu'on le voie.
-    anciennes.forEach(c => { c.classList.remove('visible', 'zoom'); liberer(c); });
-    const suivante = couches[(n + 1) % couches.length];
-    if (suivante && suivante !== nouvelle && suivante.isConnected) preparer(suivante);
+    anciennes.forEach(c => { c.classList.remove('visible', 'zoom', 'entree'); liberer(c); });
+    const suivante = couches[n + 1];
+    if (suivante?.isConnected) preparer(suivante);
   }, fondu + 50);
 }
 
@@ -498,34 +511,53 @@ function diapoVehicule(v, position, total) {
   cadre.prepend(pile);
   if (!photos.length) retirerPhoto(d, document.createElement('div'));
 
-  // Une fois le véhicule posé dans la page : la première photo qui se charge est dessinée.
+  // Une fois le véhicule posé dans la page : la première photo qui se charge est dessinée,
+  // puis montrée quand le véhicule apparaît (demarrer), ou dès qu'elle est prête si elle a tardé.
+  let premiere = null, fondu = false, finie;
+  const recouverte = new Promise(r => { finie = r; });
   const preparerPremiere = async () => {
     for (const c of [...pile.children]) {
-      if (await preparer(c)) {
-        c.classList.add('immediat', 'visible');
-        if (d._demarre) c.classList.add('zoom');
-        majPoints(d, 0);
-        return;
-      }
+      if (await preparer(c)) { premiere = c; montrerPremiere(); return; }
       retirerPhoto(d, c);
     }
+    finie(); // aucune photo : le logo la remplace
   };
 
-  // Le zoom de la première photo part quand le véhicule apparaît ; puis les photos défilent.
-  const demarrer = () => {
+  // La première photo : d'emblée, ou en fondu par-dessus celle du véhicule précédent.
+  // « recouverte » est tenue quand elle cache entièrement ce qu'il y avait dessous.
+  const montrerPremiere = async () => {
+    const c = premiere;
+    if (!c || !d._demarre || c.classList.contains('visible')) return;
+    if (fondu) {
+      c.classList.add('prete', 'entree');
+      await deuxImages();
+      if (!d.isConnected) return finie();
+      mesurerFondu(800);
+    } else c.classList.add('immediat');
+    c.classList.add('visible', 'zoom');
+    majPoints(d, 0);
+    setTimeout(() => { c.classList.remove('prete'); finie(); }, fondu ? 850 : 0);
+  };
+
+  // Le véhicule apparaît : sa première photo et son zoom partent ; puis les photos défilent,
+  // jusqu'à la dernière, qui reste jusqu'au véhicule suivant (pas de retour à la première
+  // au moment où il arrive). Renvoie la promesse « recouverte » si la photo était prête.
+  const demarrer = enFondu => {
     d._demarre = true;
-    cadre.querySelector('.couche.visible')?.classList.add('zoom');
-    if (photos.length < 2) return;
-    const couches = cadre.querySelectorAll('.couche');
-    if (couches[1]) preparer(couches[1]);
-    const pas = duree / photos.length;
-    let n = 0;
-    d._rotation = setInterval(() => {
-      const nb = cadre.querySelectorAll('.couche').length;
-      if (nb < 2) return;
-      n = (n + 1) % nb;
-      montrerPhoto(d, n);
-    }, pas);
+    fondu = enFondu;
+    const prete = !!premiere;
+    montrerPremiere();
+    if (photos.length > 1) {
+      // La deuxième photo se dessine une fois la première en place, pas pendant son fondu.
+      recouverte.then(() => { const c = pile.children[1]; if (c?.isConnected) preparer(c); });
+      const pas = duree / photos.length;
+      let n = 0;
+      d._rotation = setInterval(() => {
+        if (n + 1 >= pile.children.length) return clearInterval(d._rotation);
+        montrerPhoto(d, ++n);
+      }, pas);
+    }
+    return prete ? recouverte : null;
   };
   return { el: d, duree, preparer: preparerPremiere, demarrer };
 }
@@ -573,19 +605,30 @@ async function suivante() {
       : diapoPub(el.pub);
 
     const anciennes = [...scene.children];
+    // Le véhicule affiché ne change plus de photo pendant que le suivant se prépare.
+    anciennes.forEach(a => clearInterval(a._rotation));
+    // Version complète, d'un véhicule au suivant : fondu de la photo et entrée du texte.
+    const fondu = !leger && el.type === 'vehicule' && anciennes.some(a => a.classList.contains('vehicule'));
     scene.appendChild(diapo.el);
     await Promise.race([diapo.preparer ? diapo.preparer() : diapo.pret || Promise.resolve(), attendre(2500)]);
     // Lire une dimension force le navigateur à poser la diapo invisible : le fondu peut partir.
     diapo.el.offsetWidth;
+    if (fondu) {
+      diapo.el.classList.add('entree');
+      setTimeout(() => diapo.el.classList.remove('entree'), 1000);
+    }
     diapo.el.classList.add('visible');
-    // Version complète : la nouvelle diapo remplace l'ancienne d'un coup ; légère : fondu court.
     const retirer = () => anciennes.forEach(a => {
-      clearInterval(a._rotation);
       a.querySelectorAll('.couche').forEach(liberer);
       a.remove();
     });
-    if (leger) setTimeout(retirer, 600); else retirer();
-    diapo.demarrer?.();
+    const recouverte = diapo.demarrer?.(fondu);
+    // L'ancienne diapo part quand la nouvelle photo la recouvre (sa photo pas encore prête :
+    // tout de suite, pour ne pas montrer la photo d'un véhicule avec le texte d'un autre).
+    // Ailleurs : d'un coup en version complète, après un fondu court en légère.
+    if (fondu && recouverte) Promise.race([recouverte, attendre(2000)]).then(retirer);
+    else if (leger) setTimeout(retirer, 600);
+    else retirer();
 
     if (diapo.video) {
       arreterBarre();
