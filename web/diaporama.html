@@ -19,7 +19,7 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; background: var(--noir); color: var(--texte); }
   body { font-family: var(--corps); }
-  body.sans-curseur { cursor: none; }
+  body.sans-curseur, body.sans-curseur * { cursor: none !important; }
 
   .diapo { position: absolute; inset: 0; opacity: 0; transition: opacity 1s ease-in-out; }
   .diapo.visible { opacity: 1; }
@@ -39,17 +39,20 @@
   .photo .couche { position: absolute; inset: 0; opacity: 0; }
   .photo .couche.visible { opacity: 1; transition: opacity 1.2s ease-in-out; }
   .photo .couche canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .photo .couche img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   /* Préparée une image avant le fondu : la photo part vers la carte graphique avant de bouger. */
-  .photo .couche.prete img { will-change: transform; }
+  .photo .couche.prete canvas { will-change: transform; }
   /* Zoom lent : la photo grossit de 5 % pendant qu'elle est à l'écran, vers un point qui change
      d'une photo à l'autre. Seule la carte graphique travaille : l'image, dessinée une fois,
      est agrandie à chaque image. La photo qui s'en va garde son zoom jusqu'à être recouverte. */
-  .complet .photo .couche.zoom img { animation: zoom var(--zoom, 12s) linear forwards; }
+  .complet .photo .couche.zoom canvas { animation: zoom var(--zoom, 12s) linear forwards; }
   @keyframes zoom { from { transform: scale(1); } to { transform: scale(1.05); } }
+  /* Version complète : d'un véhicule (ou d'une pub) à l'autre sans fondu, d'un coup. */
+  .complet .diapo { transition: none; }
   /* Animations légères (rendu sans carte graphique, ou mesuré trop lent) : fondus courts, pas de zoom. */
   .leger .diapo { transition-duration: .5s; }
   .leger .photo .couche.visible { transition-duration: .6s; }
+  /* La première photo d'un véhicule est là dès qu'il apparaît, sans fondu. */
+  .photo .couche.immediat.visible { transition: none; }
   .photo .points { position: absolute; z-index: 1; left: 3vh; bottom: 3vh; display: flex; gap: .7vh; }
   .photo .points span { width: 3.2vh; height: .45vh; background: rgba(255, 255, 255, .4); }
   .photo .points span.actif { background: #fff; }
@@ -324,20 +327,33 @@ function couper(titre) {
 }
 
 // ---------- Photos ----------
-// Le fond flou : la photo dessinée une seule fois en 48 × 36 points (légèrement floutée
-// et assombrie), que le navigateur agrandit à la taille du cadre.
-function dessinerFond(canvas, img) {
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width, h = canvas.height;
-  const r = Math.max((w + 8) / img.naturalWidth, (h + 8) / img.naturalHeight);
-  const lw = img.naturalWidth * r, lh = img.naturalHeight * r;
-  try {
-    ctx.filter = 'blur(1.5px)';
-    ctx.drawImage(img, (w - lw) / 2, (h - lh) / 2, lw, lh);
-    ctx.filter = 'none';
-  } catch {}
+// Chaque photo est dessinée une seule fois dans un canvas opaque à la taille du cadre :
+// un fond fait de la même photo réduite à 48 points de large puis agrandie (floue d'elle-même,
+// assombrie), et la photo entière par-dessus, avec le meilleur lissage du navigateur.
+// Une seule image opaque par photo pour la carte graphique, au lieu d'un fond et d'une photo
+// superposés : deux fois moins de points à composer à chaque image, ce qui compte sur un Pi 3.
+const petit = document.createElement('canvas');
+
+function dessinerPhoto(canvas, img) {
+  const w = canvas.width, h = canvas.height, iw = img.naturalWidth, ih = img.naturalHeight;
+  if (!iw || !ih) return;
+  petit.width = 48;
+  petit.height = Math.max(8, Math.round(48 * h / w));
+  const p = petit.getContext('2d');
+  const r0 = Math.max((petit.width + 8) / iw, (petit.height + 8) / ih);
+  try { p.filter = 'blur(1.5px)'; } catch {}
+  p.drawImage(img, (petit.width - iw * r0) / 2, (petit.height - ih * r0) / 2, iw * r0, ih * r0);
+  p.filter = 'none';
+
+  const ctx = canvas.getContext('2d', { alpha: false });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'low';
+  ctx.drawImage(petit, 0, 0, w, h);
   ctx.fillStyle = 'rgba(0, 0, 0, .45)';
   ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingQuality = 'high';
+  const r = Math.min(w / iw, h / ih);
+  ctx.drawImage(img, (w - iw * r) / 2, (h - ih * r) / 2, iw * r, ih * r);
 }
 
 // Le point vers lequel la photo zoome change d'une photo à l'autre : un léger travelling.
@@ -345,31 +361,79 @@ const origines = ['50% 50%', '35% 42%', '65% 58%'];
 
 function couchePhoto(src, i, zoomMs) {
   const c = document.createElement('div');
-  c.className = 'couche' + (i === 0 ? ' visible' : '');
+  c.className = 'couche';
   c.style.setProperty('--zoom', zoomMs + 'ms');
-  const fond = document.createElement('canvas');
-  fond.width = 48;
-  fond.height = 36;
-  const img = new Image();
-  img.alt = '';
-  img.decoding = 'async';
-  img.style.transformOrigin = origines[i % origines.length];
-  img.addEventListener('load', () => dessinerFond(fond, img), { once: true });
-  img.src = src;
-  c.append(fond, img);
+  c._img = new Image();
+  c._img.decoding = 'async';
+  c._img.src = src;
+  c._origine = origines[i % origines.length];
   return c;
+}
+
+const taillePixels = c => [Math.max(1, Math.round(c.clientWidth * devicePixelRatio)), Math.max(1, Math.round(c.clientHeight * devicePixelRatio))];
+
+// Dessine la photo dans sa couche, une fois décodée. Renvoie false si elle ne se charge pas.
+async function preparer(c) {
+  if (c._canvas) return true;
+  try { await c._img.decode(); } catch { return false; }
+  if (!c.isConnected) return false;
+  if (c._canvas) return true;
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = taillePixels(c);
+  canvas.style.transformOrigin = c._origine;
+  dessinerPhoto(canvas, c._img);
+  c.append(canvas);
+  c._canvas = canvas;
+  return true;
+}
+
+// Une couche cachée rend sa mémoire ; elle sera redessinée à son prochain passage.
+function liberer(c) {
+  if (!c._canvas) return;
+  c._canvas.width = c._canvas.height = 0;
+  c._canvas.remove();
+  c._canvas = null;
+}
+
+// La fenêtre change de taille (définition de l'écran changée) : on redessine à la nouvelle taille.
+let redimension;
+addEventListener('resize', () => {
+  clearTimeout(redimension);
+  redimension = setTimeout(() => document.querySelectorAll('.couche').forEach(c => {
+    if (!c._canvas) return;
+    [c._canvas.width, c._canvas.height] = taillePixels(c);
+    dessinerPhoto(c._canvas, c._img);
+  }), 250);
+});
+
+function majPoints(d, n) {
+  d.querySelectorAll('.points span').forEach((p, i) => p.classList.toggle('actif', i === n));
+}
+
+// Une photo qui ne charge pas est retirée de la rotation ; s'il n'en reste aucune, on met le logo.
+function retirerPhoto(d, c) {
+  const cadre = d.querySelector('.photo');
+  const i = [...cadre.querySelectorAll('.couche')].indexOf(c);
+  liberer(c);
+  c.remove();
+  cadre.querySelectorAll('.points span')[i]?.remove();
+  if (cadre.querySelector('.couche')) return;
+  cadre.querySelector('.points')?.remove();
+  const logo = programme.reglages.logo;
+  if (logo) cadre.insertAdjacentHTML('afterbegin', `<div class="secours"><img src="/medias/${echapper(logo)}" alt=""></div>`);
 }
 
 const deuxImages = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
-// Affiche la photo n du véhicule par-dessus la précédente, une fois décodée et préparée :
-// le fondu ne s'arrête pas en route.
+// Affiche la photo n du véhicule par-dessus la précédente, une fois dessinée et envoyée à la
+// carte graphique : le fondu ne s'arrête pas en route. Puis la suivante se prépare à l'avance.
 async function montrerPhoto(d, n) {
   const couches = [...d.querySelectorAll('.photo .couche')];
   const nouvelle = couches[n];
   if (!nouvelle || nouvelle.classList.contains('visible')) return;
-  try { await nouvelle.querySelector('img').decode(); } catch {}
+  if (!await preparer(nouvelle)) { retirerPhoto(d, nouvelle); return; }
   if (!d.isConnected) return;
+  nouvelle.classList.remove('immediat');
   nouvelle.classList.add('prete');
   await deuxImages();
   if (!d.isConnected) return;
@@ -377,13 +441,15 @@ async function montrerPhoto(d, n) {
   d._z = (d._z || 1) + 1;
   nouvelle.style.zIndex = d._z;
   nouvelle.classList.add('visible', 'zoom');
-  d.querySelectorAll('.points span').forEach((p, i) => p.classList.toggle('actif', i === n));
+  majPoints(d, n);
   const fondu = leger ? 600 : 1200;
   mesurerFondu(fondu);
   setTimeout(() => {
     nouvelle.classList.remove('prete');
     // L'ancienne photo, entièrement recouverte, disparaît d'un coup sans qu'on le voie.
-    anciennes.forEach(c => c.classList.remove('visible', 'zoom'));
+    anciennes.forEach(c => { c.classList.remove('visible', 'zoom'); liberer(c); });
+    const suivante = couches[(n + 1) % couches.length];
+    if (suivante && suivante !== nouvelle && suivante.isConnected) preparer(suivante);
   }, fondu + 50);
 }
 
@@ -424,31 +490,30 @@ function diapoVehicule(v, position, total) {
   const zoomMs = duree / Math.max(photos.length, 1) + 1300;
   const pile = document.createElement('div');
   pile.className = 'couches';
-  const couches = photos.map((src, i) => couchePhoto(src, i, zoomMs));
-  pile.append(...couches);
+  pile.append(...photos.map((src, i) => couchePhoto(src, i, zoomMs)));
   cadre.prepend(pile);
+  if (!photos.length) retirerPhoto(d, document.createElement('div'));
 
-  // Une photo qui ne charge pas est retirée de la rotation ; s'il n'en reste aucune, on met le logo.
-  couches.forEach(c => c.querySelector('img').addEventListener('error', () => {
-    const i = [...cadre.querySelectorAll('.couche')].indexOf(c);
-    c.remove();
-    cadre.querySelectorAll('.points span')[i]?.remove();
-    if (cadre.querySelector('.couche')) {
-      if (!cadre.querySelector('.couche.visible')) cadre.querySelector('.couche').classList.add('visible', 'zoom');
-      return;
+  // Une fois le véhicule posé dans la page : la première photo qui se charge est dessinée.
+  const preparerPremiere = async () => {
+    for (const c of [...pile.children]) {
+      if (await preparer(c)) {
+        c.classList.add('immediat', 'visible');
+        if (d._demarre) c.classList.add('zoom');
+        majPoints(d, 0);
+        return;
+      }
+      retirerPhoto(d, c);
     }
-    cadre.querySelector('.points')?.remove();
-    if (r.logo) cadre.insertAdjacentHTML('afterbegin', `<div class="secours"><img src="/medias/${echapper(r.logo)}" alt=""></div>`);
-  }, { once: true }));
-
-  // La première photo décodée avant d'afficher le véhicule (2,5 s au plus).
-  const premiere = couches[0]?.querySelector('img');
-  const pret = premiere ? premiere.decode().catch(() => {}) : Promise.resolve();
+  };
 
   // Le zoom de la première photo part quand le véhicule apparaît ; puis les photos défilent.
   const demarrer = () => {
+    d._demarre = true;
     cadre.querySelector('.couche.visible')?.classList.add('zoom');
     if (photos.length < 2) return;
+    const couches = cadre.querySelectorAll('.couche');
+    if (couches[1]) preparer(couches[1]);
     const pas = duree / photos.length;
     let n = 0;
     d._rotation = setInterval(() => {
@@ -458,7 +523,7 @@ function diapoVehicule(v, position, total) {
       montrerPhoto(d, n);
     }, pas);
   };
-  return { el: d, duree, pret, demarrer };
+  return { el: d, duree, preparer: preparerPremiere, demarrer };
 }
 
 function diapoPub(p) {
@@ -505,11 +570,17 @@ async function suivante() {
 
     const anciennes = [...scene.children];
     scene.appendChild(diapo.el);
-    await Promise.race([diapo.pret || Promise.resolve(), attendre(2500)]);
+    await Promise.race([diapo.preparer ? diapo.preparer() : diapo.pret || Promise.resolve(), attendre(2500)]);
     // Lire une dimension force le navigateur à poser la diapo invisible : le fondu peut partir.
     diapo.el.offsetWidth;
     diapo.el.classList.add('visible');
-    setTimeout(() => anciennes.forEach(a => { clearInterval(a._rotation); a.remove(); }), leger ? 600 : 1000);
+    // Version complète : la nouvelle diapo remplace l'ancienne d'un coup ; légère : fondu court.
+    const retirer = () => anciennes.forEach(a => {
+      clearInterval(a._rotation);
+      a.querySelectorAll('.couche').forEach(liberer);
+      a.remove();
+    });
+    if (leger) setTimeout(retirer, 600); else retirer();
     diapo.demarrer?.();
 
     if (diapo.video) {
@@ -528,15 +599,20 @@ async function suivante() {
   }
 }
 
-// Plein écran au clic, curseur caché quand la souris ne bouge plus.
+// Plein écran au clic. Le curseur est caché dès le départ ; sur la borne (Raspberry Pi,
+// adresse en ?ecran=borne), il ne revient jamais ; ailleurs, il réapparaît quand la souris
+// bouge et disparaît après 3 secondes d'immobilité.
+const borne = new URLSearchParams(location.search).get('ecran') === 'borne';
+document.body.classList.add('sans-curseur');
 const astuce = document.getElementById('astuce');
+if (borne) astuce.classList.add('cachee');
 document.addEventListener('click', () => document.documentElement.requestFullscreen?.().catch(() => {}));
 document.addEventListener('fullscreenchange', () => astuce.classList.toggle('cachee', !!document.fullscreenElement));
 // Déjà en plein écran (borne, kiosque) : pas besoin de l'astuce.
 if (innerWidth >= screen.width && innerHeight >= screen.height) astuce.classList.add('cachee');
 setTimeout(() => astuce.classList.add('cachee'), 8000);
 let curseur;
-document.addEventListener('mousemove', () => {
+if (!borne) document.addEventListener('mousemove', () => {
   document.body.classList.remove('sans-curseur');
   clearTimeout(curseur);
   curseur = setTimeout(() => document.body.classList.add('sans-curseur'), 3000);

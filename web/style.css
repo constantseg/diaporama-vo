@@ -190,6 +190,7 @@ tr.eteint img { opacity: .4; }
 .ecrans td small { display: block; color: var(--doux); }
 .etiquette { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: 13px; background: #eef4ef; color: var(--ok); }
 .etiquette.mauvais { background: #fdeceb; color: var(--alerte); }
+.etiquette.moyen { background: #fff6dd; color: #8a6100; }
 
 /* ---------- Page de connexion ---------- */
 .page-connexion { max-width: 420px; margin: 10vh auto; padding: 0 16px; }

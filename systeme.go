@@ -19,6 +19,7 @@ import (
 var actionsSysteme = map[string]string{
 	"redemarrer":     "redémarrage de l'appareil",
 	"relancer-ecran": "relance de l'affichage",
+	"mettre-a-jour":  "mise à jour de l'appli",
 }
 
 func (a *Appli) apiSysteme(w http.ResponseWriter, r *http.Request) {

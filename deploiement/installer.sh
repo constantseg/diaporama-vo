@@ -160,7 +160,9 @@ install -m 0755 "$TEMP/diaporama-vo-$ARCH" "$PREFIXE/versions/$VERSION/diaporama
 ANCIENNE=""
 [ -L "$PREFIXE/actuelle" ] && ANCIENNE="$(readlink "$PREFIXE/actuelle")"
 
-cat >"$PREFIXE/kiosque.sh" <<'FIN'
+# Les scripts sont écrits à côté puis renommés : un script en cours d'exécution (le kiosque,
+# ou systeme.sh qui lance cette mise à jour) garde son ancienne version jusqu'à la fin.
+cat >"$PREFIXE/kiosque.sh.tmp" <<'FIN'
 #!/bin/sh
 # Lancé par cage (service diaporama-ecran) : attend que l'appli réponde, règle la définition
 # de l'écran, puis ouvre le diaporama en plein écran. Profil du navigateur en mémoire.
@@ -172,20 +174,25 @@ until curl -fs -o /dev/null "$ADRESSE/api/version"; do
 	sleep 1
 done
 
-# Définition choisie dans l'administration. Automatique : 1280x720 sur un Pi 3 (1 Go),
-# qui n'est pas assez puissant pour des fondus fluides en 1920x1080 ; sinon celle de l'écran.
+# Définition choisie dans l'administration ; vide = automatique.
 voulue() {
-	r=$(curl -fs "$ADRESSE/api/ecran" | sed -n 's/.*"resolution":"\([0-9x]*\)".*/\1/p')
-	if [ -z "$r" ] && [ "$(awk '/MemTotal/ { print int($2 / 1024) }' /proc/meminfo)" -lt 1500 ]; then
-		r=1280x720
+	curl -fs "$ADRESSE/api/ecran" | sed -n 's/.*"resolution":"\([0-9x]*\)".*/\1/p'
+}
+# Automatique : la définition de l'écran, pour une image nette, sans dépasser 1920x1080
+# (une télé 4K demanderait quatre fois plus de points pour une image vue de loin).
+mode_auto() {
+	prefere=$(wlr-randr 2>/dev/null | awk '/preferred/ { print $1; exit }')
+	largeur=${prefere%%x*}
+	if [ "${largeur:-0}" -gt 1920 ] 2>/dev/null && wlr-randr | grep -q " 1920x1080 px"; then
+		echo 1920x1080
 	fi
-	echo "$r"
 }
 appliquer() {
 	sortie=$(wlr-randr 2>/dev/null | awk 'NR == 1 { print $1 }')
 	[ -n "$sortie" ] || return 0
-	if [ -n "$1" ] && wlr-randr | grep -q " $1 px"; then
-		wlr-randr --output "$sortie" --mode "$1"
+	mode=${1:-$(mode_auto)}
+	if [ -n "$mode" ] && wlr-randr | grep -q " $mode px"; then
+		wlr-randr --output "$sortie" --mode "$mode"
 	else
 		wlr-randr --output "$sortie" --preferred
 	fi
@@ -199,7 +206,7 @@ NAV=$(command -v chromium || command -v chromium-browser)
 	--disable-features=Translate,TranslateUI,MediaRouter --check-for-update-interval=31536000 \
 	--autoplay-policy=no-user-gesture-required --password-store=basic \
 	--user-data-dir="${XDG_RUNTIME_DIR:-/tmp}/chromium" --disk-cache-size=33554432 \
-	"$ADRESSE/diaporama" &
+	"$ADRESSE/diaporama?ecran=borne" &
 NAV_PID=$!
 
 # Toutes les 20 secondes : la définition a-t-elle changé dans l'administration ?
@@ -213,8 +220,21 @@ while kill -0 "$NAV_PID" 2>/dev/null; do
 done
 wait "$NAV_PID"
 FIN
-sed -i "s/__PORT__/$PORT/" "$PREFIXE/kiosque.sh"
-chmod 0755 "$PREFIXE/kiosque.sh"
+sed -i "s/__PORT__/$PORT/" "$PREFIXE/kiosque.sh.tmp"
+chmod 0755 "$PREFIXE/kiosque.sh.tmp"
+mv -f "$PREFIXE/kiosque.sh.tmp" "$PREFIXE/kiosque.sh"
+
+# Thème de curseur invisible pour l'écran : aucune flèche, même avant que la page soit chargée.
+# Chaque curseur est un fichier Xcursor (format décrit dans Xcursor(3)) : une image de 1 × 1 point
+# entièrement transparente, taille nominale 24.
+THEME=/usr/share/icons/diaporama-invisible
+mkdir -p "$THEME/cursors"
+printf '[Icon Theme]\nName=diaporama-invisible\nComment=Curseur invisible pour le diaporama\n' >"$THEME/index.theme"
+printf 'Xcur\020\000\000\000\000\000\001\000\001\000\000\000\002\000\375\377\030\000\000\000\034\000\000\000\044\000\000\000\002\000\375\377\030\000\000\000\001\000\000\000\001\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' >"$THEME/cursors/default"
+for nom in left_ptr arrow top_left_arrow text xterm pointer hand1 hand2 watch wait progress left_ptr_watch \
+	crosshair grab grabbing move all-scroll not-allowed col-resize row-resize ew-resize ns-resize; do
+	ln -sfn default "$THEME/cursors/$nom"
+done
 info "Programme dans $PREFIXE/versions/$VERSION, données dans $DONNEES."
 
 # --- Services --------------------------------------------------------------------------
@@ -256,7 +276,7 @@ FIN
 
 # Session graphique de l'écran, ouverte sans mot de passe pour le compte kiosque (pas de shell).
 # Actions demandées depuis l'administration, exécutées par root : liste fermée.
-cat >"$PREFIXE/systeme.sh" <<'FIN'
+cat >"$PREFIXE/systeme.sh.tmp" <<'FIN'
 #!/bin/sh
 # Lancé par diaporama-systeme.path quand l'appli dépose une demande dans /run/diaporama-vo.
 # Chaque demande est effacée avant d'être exécutée ; une action hors liste est ignorée.
@@ -273,13 +293,29 @@ for demande in /run/diaporama-vo/demande-*; do
 		logger -t diaporama-vo "relance de l'affichage demandée depuis l'administration"
 		systemctl restart diaporama-ecran.service
 		;;
+	mettre-a-jour)
+		# L'installateur de la dernière version, vérifié avec son empreinte, comme à la main.
+		logger -t diaporama-vo "mise à jour demandée depuis l'administration"
+		dossier=$(mktemp -d)
+		base=https://github.com/constantseg/diaporama-vo/releases/latest/download
+		if curl -fsSL --retry 3 -o "$dossier/installer.sh" "$base/installer.sh" &&
+			curl -fsSL --retry 3 -o "$dossier/SHA256SUMS" "$base/SHA256SUMS" &&
+			(cd "$dossier" && grep ' installer.sh$' SHA256SUMS | sha256sum -c --quiet -); then
+			bash "$dossier/installer.sh" --sans-redemarrage ||
+				logger -t diaporama-vo "la mise à jour a échoué : journalctl -u diaporama-systeme"
+		else
+			logger -t diaporama-vo "mise à jour impossible : installateur introuvable ou empreinte fausse"
+		fi
+		rm -rf -- "$dossier"
+		;;
 	*)
 		logger -t diaporama-vo "action inconnue ignorée : $action"
 		;;
 	esac
 done
 FIN
-chmod 0755 "$PREFIXE/systeme.sh"
+chmod 0755 "$PREFIXE/systeme.sh.tmp"
+mv -f "$PREFIXE/systeme.sh.tmp" "$PREFIXE/systeme.sh"
 
 cat >/etc/systemd/system/diaporama-systeme.path <<'FIN'
 [Unit]
@@ -299,6 +335,8 @@ Description=Diaporama VO : exécute les demandes de l'administration (redémarra
 [Service]
 Type=oneshot
 ExecStart=$PREFIXE/systeme.sh
+# Une mise à jour (téléchargement, paquets) peut dépasser les 90 secondes par défaut.
+TimeoutStartSec=30min
 FIN
 
 cat >/etc/pam.d/diaporama-ecran <<'FIN'
@@ -330,6 +368,7 @@ StandardError=journal
 UtmpIdentifier=tty7
 UtmpMode=user
 Environment=XDG_SESSION_TYPE=wayland
+Environment=XCURSOR_THEME=diaporama-invisible XCURSOR_SIZE=24
 ExecStartPre=-+/usr/bin/chvt 7
 ExecStart=/usr/bin/cage -d -s -- $PREFIXE/kiosque.sh
 Restart=always

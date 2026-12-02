@@ -101,11 +101,11 @@
           <option value="completes">Complètes (zoom lent sur les photos)</option>
           <option value="legeres">Légères (fondus courts, sans zoom)</option>
         </select></div>
-      <div class="champ" id="champResolution" hidden><label for="r-res">Définition de l'écran<small>Écran branché sur cet appareil. Automatique : 1280 × 720 sur un Pi 3 (1 Go), sinon celle de l'écran. Moins de points = plus fluide.</small></label>
+      <div class="champ" id="champResolution" hidden><label for="r-res">Définition de l'écran<small>Écran branché sur cet appareil. Automatique : la définition de l'écran, 1920 × 1080 au plus, pour une image nette. 1280 × 720 seulement si le diaporama saccade : l'image devient moins nette.</small></label>
         <select id="r-res" name="resolution">
           <option value="">Automatique</option>
           <option value="1920x1080">1920 × 1080 (Full HD)</option>
-          <option value="1280x720">1280 × 720 (HD, plus fluide)</option>
+          <option value="1280x720">1280 × 720 (plus fluide, moins net)</option>
         </select></div>
       <div class="actions-form"><button class="bouton plein">Enregistrer</button></div>
     </form>
@@ -142,6 +142,9 @@
       <h2>Raspberry Pi</h2>
       <p class="intro" id="etatAppareil">L'appareil qui fait tourner le diaporama.</p>
       <div class="formulaire bloc">
+        <div class="champ"><label>Mise à jour<small id="texteMaj">Recherche de la dernière version…</small></label>
+          <span class="ligne"><button class="bouton plein" id="mettreAJour" hidden>Mettre à jour</button>
+          <button class="bouton" id="verifierMaj">Vérifier maintenant</button></span></div>
         <div class="champ"><label>Relancer l'affichage<small>L'écran reste figé ou noir : le navigateur du diaporama redémarre (10 secondes environ).</small></label>
           <span><button class="bouton" data-systeme="relancer-ecran">Relancer l'affichage</button></span></div>
         <div class="champ"><label>Redémarrer<small>Redémarre tout l'appareil. Le diaporama revient seul, en une à deux minutes.</small></label>
@@ -150,7 +153,7 @@
     </div>
 
     <h2>Écrans</h2>
-    <p class="intro">Les écrans qui affichent le diaporama et ce qu'ils mesurent. Fluide : 50 images par seconde ou plus pendant les fondus.</p>
+    <p class="intro">Les écrans qui affichent le diaporama et ce qu'ils mesurent pendant les fondus. Fluide : 50 images par seconde ou plus. Sous 40, les animations s'allègent toutes seules (en automatique).</p>
     <div class="ecrans" id="listeEcrans"></div>
 
     <h2>Mot de passe</h2>
@@ -251,6 +254,7 @@ async function charger() {
     : "Aucun mot de passe : l'administration ne s'ouvre pas encore depuis le réseau. Choisissez-en un ici, ou avec le code affiché sur l'écran du diaporama.";
   $('#champResolution').hidden = etat.systeme !== 'linux';
   $('#blocAppareil').hidden = !etat.actionsSysteme;
+  afficherMiseAJour(etat.miseAJour || {});
   afficherEcrans(etat.ecrans || []);
 
   const di = etat.dernierImport || {};
@@ -572,19 +576,68 @@ function afficherEcrans(liste) {
     <tbody>${liste.map(e => {
       const ici = e.ip.startsWith('127.');
       const ips = e.mesures ? `${Math.round(e.ips)} images/s` : 'en mesure…';
-      const bon = !e.mesures || e.ips >= 50;
+      const niveau = !e.mesures ? '' : e.ips >= 50 ? 'bon' : e.ips >= 40 ? 'moyen' : 'mauvais';
       return `<tr>
-        <td>${ici ? 'Branché sur cet appareil' : echapper(e.ip)}<small>${echapper(e.navigateur)}${e.memoire ? ` · ${e.memoire} Go` : ''}</small></td>
+        <td>${ici ? 'Branché sur cet appareil' : echapper(e.ip)}<small>${echapper(e.navigateur)}${e.memoire ? ` · ${e.memoire} Go` : ''}${e.version ? ` · appli ${echapper(e.version)}` : ''}</small></td>
         <td>${e.largeur} × ${e.hauteur}</td>
         <td><span class="etiquette ${e.logiciel ? 'mauvais' : ''}">${e.logiciel ? 'Sans carte graphique' : 'Carte graphique'}</span><small>${echapper(e.rendu)}</small></td>
-        <td class="nombre"><span class="etiquette ${bon ? '' : 'mauvais'}">${ips}</span></td>
+        <td class="nombre"><span class="etiquette ${niveau}">${ips}</span></td>
         <td>${e.leger ? 'Légères' : 'Complètes'}</td>
         <td class="nombre">${depuis(e.vu).replace('Mis à jour ', '')}</td>
       </tr>`;
-    }).join('')}</tbody></table>`;
+    }).join('')}</tbody></table>
+    ${(() => {
+      const ici = liste.find(e => e.ip.startsWith('127.') && e.mesures >= 3 && e.ips < 40);
+      return ici && etat.reglages.resolution !== '1280x720'
+        ? `<p class="alerte">L'écran de cet appareil n'est pas fluide (${Math.round(ici.ips)} images/s pendant les fondus) : essayez la définition 1280 × 720 ci-dessus, au prix d'une image un peu moins nette.</p>`
+        : '';
+    })()}`;
 }
 
 // ---------- Raspberry Pi ----------
+function afficherMiseAJour(maj) {
+  const verifiee = maj.verifiee && !maj.verifiee.startsWith('0001');
+  $('#texteMaj').textContent = maj.disponible
+    ? `Version ${maj.disponible} disponible. Installée : ${maj.installee}. Le diaporama s'arrête une à cinq minutes pendant la mise à jour.`
+    : maj.erreur ? `Version ${maj.installee}. Vérification impossible : ${maj.erreur}`
+    : verifiee ? `À jour : version ${maj.installee}.`
+    : `Version ${maj.installee}. Recherche de la dernière version…`;
+  $('#mettreAJour').hidden = !maj.disponible;
+}
+
+$('#verifierMaj').onclick = async () => {
+  $('#texteMaj').textContent = 'Recherche de la dernière version…';
+  etat.miseAJour = await envoyer('/api/miseajour/verifier', {});
+  afficherMiseAJour(etat.miseAJour);
+};
+
+// Attend que l'appareil revienne (après un redémarrage) ou change de version (après une
+// mise à jour), puis recharge la page.
+function attendreAppareil(message, ancienneVersion) {
+  document.querySelectorAll('#blocAppareil button').forEach(x => x.disabled = true);
+  $('#etatAppareil').textContent = message;
+  let arrete = false;
+  const debut = Date.now();
+  const verifier = async () => {
+    const v = await fetch('/api/version', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!v) arrete = true;
+    if (v && (ancienneVersion ? v.version !== ancienneVersion : arrete)) return location.reload();
+    if (Date.now() - debut > 10 * 60000) {
+      $('#etatAppareil').textContent = "Toujours rien après 10 minutes : vérifiez que le Raspberry Pi est allumé et branché au réseau. Le détail est dans son journal (journalctl -u diaporama-systeme).";
+      return;
+    }
+    setTimeout(verifier, 3000);
+  };
+  setTimeout(verifier, 3000);
+}
+
+$('#mettreAJour').onclick = async () => {
+  const maj = etat.miseAJour || {};
+  if (!confirm(`Installer la version ${maj.disponible} ? Le diaporama s'arrête une à cinq minutes, puis repart seul.`)) return;
+  await envoyer('/api/systeme/mettre-a-jour', {});
+  attendreAppareil(`Mise à jour vers la version ${maj.disponible} en cours… Cette page se recharge toute seule à la fin.`, maj.installee);
+};
+
 const confirmations = {
   'relancer-ecran': "Relancer l'affichage du diaporama ? L'écran sera noir une dizaine de secondes.",
   'redemarrer': "Redémarrer le Raspberry Pi ? Le diaporama et cette page reviennent seuls en une à deux minutes.",
@@ -594,22 +647,7 @@ document.querySelectorAll('[data-systeme]').forEach(b => b.onclick = async () =>
   if (!confirm(confirmations[action])) return;
   await envoyer('/api/systeme/' + action, {});
   if (action !== 'redemarrer') return dire("Affichage relancé");
-  // On attend que l'appareil s'arrête, puis qu'il réponde de nouveau, et on recharge la page.
-  document.querySelectorAll('[data-systeme]').forEach(x => x.disabled = true);
-  $('#etatAppareil').textContent = 'Redémarrage en cours… Cette page se recharge toute seule quand le Raspberry Pi répond.';
-  let arrete = false;
-  const debut = Date.now();
-  const verifier = async () => {
-    const repond = await fetch('/api/version', { cache: 'no-store' }).then(r => r.ok).catch(() => false);
-    if (!repond) arrete = true;
-    if (repond && arrete) return location.reload();
-    if (Date.now() - debut > 5 * 60000) {
-      $('#etatAppareil').textContent = "Le Raspberry Pi ne répond toujours pas après 5 minutes : vérifiez qu'il est bien allumé et branché au réseau.";
-      return;
-    }
-    setTimeout(verifier, 3000);
-  };
-  setTimeout(verifier, 3000);
+  attendreAppareil('Redémarrage en cours… Cette page se recharge toute seule quand le Raspberry Pi répond.');
 });
 
 // ---------- Mot de passe ----------

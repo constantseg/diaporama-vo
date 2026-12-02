@@ -28,15 +28,16 @@ var fichiersWeb embed.FS
 const tailleMaxMedia = 300 << 20 // 300 Mo, pour les vidéos
 
 type Appli struct {
-	stock    *Stock
-	dossier  string
-	medias   string
-	adresse  string
-	port     int
-	automate *Automate
-	acces    *Acces
-	ecrans   Ecrans
-	demandes string // dossier des demandes au service root (Raspberry Pi), vide ailleurs
+	stock     *Stock
+	dossier   string
+	medias    string
+	adresse   string
+	port      int
+	automate  *Automate
+	acces     *Acces
+	ecrans    Ecrans
+	demandes  string // dossier des demandes au service root (Raspberry Pi), vide ailleurs
+	miseAJour MiseAJour
 }
 
 func main() {
@@ -91,6 +92,9 @@ func main() {
 	}
 	app := &Appli{stock: stock, dossier: dossier, medias: medias, adresse: adresseLocale, port: *port, automate: &Automate{}, acces: acces, demandes: *demandes}
 	app.lancerAutomate()
+	if app.demandes != "" {
+		go app.miseAJour.surveiller()
+	}
 
 	log.Printf("Diaporama VO %s démarré sur %s (données : %s)", version, adresseLocale, dossier)
 	if !*pasDeNavigateur {
@@ -192,6 +196,7 @@ func (a *Appli) routes() http.Handler {
 	m.HandleFunc("POST /api/ecran/rapport", a.apiRapportEcran)
 	m.HandleFunc("GET /api/ecran", a.apiEcran)
 	m.HandleFunc("POST /api/systeme/{action}", a.apiSysteme)
+	m.HandleFunc("POST /api/miseajour/verifier", a.apiVerifierMiseAJour)
 	m.HandleFunc("POST /api/vehicules/{id}", a.apiVehicule)
 	m.HandleFunc("POST /api/ordre", a.apiOrdre)
 	m.HandleFunc("POST /api/pubs", a.apiAjouterPub)
@@ -254,6 +259,7 @@ func (a *Appli) apiEtat(w http.ResponseWriter, r *http.Request) {
 			"systeme":        runtime.GOOS,
 			"ecrans":         a.rapportsEcrans(),
 			"actionsSysteme": a.demandes != "",
+			"miseAJour":      a.miseAJour.Etat(),
 			"connexion": map[string]bool{
 				"defini": a.acces.Defini(),
 				"local":  local(r),
