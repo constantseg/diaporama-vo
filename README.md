@@ -39,15 +39,19 @@ L'installateur (`deploiement/installer.sh`) :
 - télécharge la version publiée pour l'architecture du Pi et vérifie son empreinte SHA-256 ;
 - installe l'appli comme service (`diaporama-vo`, compte sans droits, données dans `/var/lib/diaporama-vo`) ;
 - affiche le diaporama en plein écran au démarrage (`diaporama-ecran` : cage + Chromium, relancé s'il s'arrête) ;
-- revient à la version précédente si la nouvelle ne démarre pas, et garde les deux dernières.
+- revient à la version précédente si la nouvelle ne démarre pas, et garde les deux dernières ;
+- permet de redémarrer le Pi ou de relancer l'affichage depuis l'administration : l'appli, sans droits,
+  dépose une demande dans `/run/diaporama-vo`, que le service root `diaporama-systeme` exécute
+  s'il fait partie de sa liste fermée (`systeme.go`).
 
 Options : `--netbird CLE` (accès à distance), `--nom NOM`, `--version V`, `--essai` (vérifie sans rien installer), `--aide`.
 Relancer la commande met à jour ou répare l'installation, sans toucher aux données.
 
 Administration : `http://ip-du-pi:8642/admin` depuis un ordinateur du réseau. La première fois,
 un code s'affiche en bas de l'écran du Pi pour choisir le mot de passe.
-Sur un Pi 3 (1 Go), l'écran passe en 1280 × 720 et les animations sont allégées automatiquement ;
-les deux se règlent dans Réglages.
+Sur un Pi 3 (1 Go), l'écran passe en 1280 × 720. Animations automatiques : zoom lent et fondus longs
+si l'écran dessine avec sa carte graphique et tient 40 images/s pendant les fondus, légères sinon.
+Les deux se règlent dans Réglages.
 
 Publier une version : `git tag v2026.12.01-1 && git push origin v2026.12.01-1`
 (GitHub Actions teste, compile et publie, voir `.github/workflows/version.yml`).

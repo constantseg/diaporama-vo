@@ -36,6 +36,7 @@ type Appli struct {
 	automate *Automate
 	acces    *Acces
 	ecrans   Ecrans
+	demandes string // dossier des demandes au service root (Raspberry Pi), vide ailleurs
 }
 
 func main() {
@@ -45,6 +46,7 @@ func main() {
 	pasDeNavigateur := flag.Bool("sans-navigateur", false, "ne pas ouvrir la page d'accueil au démarrage")
 	diaporama := flag.Bool("diaporama", false, "ouvrir le diaporama au démarrage")
 	dossierChoisi := flag.String("donnees", "", "dossier des données (par défaut : « donnees » à côté du programme)")
+	demandes := flag.String("demandes", "", "dossier où déposer les demandes au service système (redémarrage), sur un Raspberry Pi")
 	flag.Parse()
 
 	dossier := *dossierChoisi
@@ -87,7 +89,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	app := &Appli{stock: stock, dossier: dossier, medias: medias, adresse: adresseLocale, port: *port, automate: &Automate{}, acces: acces}
+	app := &Appli{stock: stock, dossier: dossier, medias: medias, adresse: adresseLocale, port: *port, automate: &Automate{}, acces: acces, demandes: *demandes}
 	app.lancerAutomate()
 
 	log.Printf("Diaporama VO %s démarré sur %s (données : %s)", version, adresseLocale, dossier)
@@ -189,6 +191,7 @@ func (a *Appli) routes() http.Handler {
 	m.HandleFunc("POST /api/restauration", a.apiRestauration)
 	m.HandleFunc("POST /api/ecran/rapport", a.apiRapportEcran)
 	m.HandleFunc("GET /api/ecran", a.apiEcran)
+	m.HandleFunc("POST /api/systeme/{action}", a.apiSysteme)
 	m.HandleFunc("POST /api/vehicules/{id}", a.apiVehicule)
 	m.HandleFunc("POST /api/ordre", a.apiOrdre)
 	m.HandleFunc("POST /api/pubs", a.apiAjouterPub)
@@ -250,6 +253,7 @@ func (a *Appli) apiEtat(w http.ResponseWriter, r *http.Request) {
 			"port":           a.port,
 			"systeme":        runtime.GOOS,
 			"ecrans":         a.rapportsEcrans(),
+			"actionsSysteme": a.demandes != "",
 			"connexion": map[string]bool{
 				"defini": a.acces.Defini(),
 				"local":  local(r),

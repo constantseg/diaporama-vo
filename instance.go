@@ -17,7 +17,7 @@ import (
 
 // Version affichée en bas de la page d'accueil. Les versions publiées sur GitHub
 // la fixent à la compilation (-ldflags "-X main.version=…") ; sinon, la changer à chaque paquet livré.
-var version = "2026.12.01-2"
+var version = "2026.12.02-1"
 
 type infoInstance struct {
 	Nom     string `json:"nom"`

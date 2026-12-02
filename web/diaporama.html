@@ -21,7 +21,7 @@
   body { font-family: var(--corps); }
   body.sans-curseur { cursor: none; }
 
-  .diapo { position: absolute; inset: 0; opacity: 0; transition: opacity .8s ease; }
+  .diapo { position: absolute; inset: 0; opacity: 0; transition: opacity 1s ease-in-out; }
   .diapo.visible { opacity: 1; }
 
   /* ---------- Véhicule : photo 4:3 sur toute la hauteur, colonne d'infos étroite ---------- */
@@ -33,16 +33,24 @@
      même photo réduite à 48 × 36 points puis agrandie, ce qui la rend floue sans filtre CSS.
      Passer d'une photo à l'autre ne fait que croiser l'opacité de deux couches déjà prêtes :
      la carte graphique s'en charge, sans redessiner l'image ni recalculer de flou. */
-  .photo .couche { position: absolute; inset: 0; opacity: 0; transition: opacity 1s ease; }
-  .photo .couche.visible { opacity: 1; }
+  /* La nouvelle photo apparaît par-dessus l'ancienne, qui reste pleine dessous jusqu'à la fin
+     du fondu : pas d'image assombrie à mi-chemin, et une seule couche qui s'anime. */
+  .photo .couches { position: absolute; inset: 0; z-index: 0; }
+  .photo .couche { position: absolute; inset: 0; opacity: 0; }
+  .photo .couche.visible { opacity: 1; transition: opacity 1.2s ease-in-out; }
   .photo .couche canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .photo .couche img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-  .complet .photo .couche.visible img { animation: zoom 16s ease-out forwards; }
+  /* Préparée une image avant le fondu : la photo part vers la carte graphique avant de bouger. */
+  .photo .couche.prete img { will-change: transform; }
+  /* Zoom lent : la photo grossit de 5 % pendant qu'elle est à l'écran, vers un point qui change
+     d'une photo à l'autre. Seule la carte graphique travaille : l'image, dessinée une fois,
+     est agrandie à chaque image. La photo qui s'en va garde son zoom jusqu'à être recouverte. */
+  .complet .photo .couche.zoom img { animation: zoom var(--zoom, 12s) linear forwards; }
   @keyframes zoom { from { transform: scale(1); } to { transform: scale(1.05); } }
-  /* Animations légères (appareil modeste) : fondus plus courts, pas de zoom. */
+  /* Animations légères (rendu sans carte graphique, ou mesuré trop lent) : fondus courts, pas de zoom. */
   .leger .diapo { transition-duration: .5s; }
-  .leger .photo .couche { transition-duration: .6s; }
-  .photo .points { position: absolute; left: 3vh; bottom: 3vh; display: flex; gap: .7vh; }
+  .leger .photo .couche.visible { transition-duration: .6s; }
+  .photo .points { position: absolute; z-index: 1; left: 3vh; bottom: 3vh; display: flex; gap: .7vh; }
   .photo .points span { width: 3.2vh; height: .45vh; background: rgba(255, 255, 255, .4); }
   .photo .points span.actif { background: #fff; }
   .photo .secours { position: absolute; inset: 0; display: grid; place-items: center; background: #1c1d21; }
@@ -142,6 +150,7 @@
     padding: 1.8vh 3vh; background: rgba(14, 15, 17, .94); color: var(--texte);
     font-size: 2.3vh; line-height: 1.35;
   }
+  .config[hidden] { display: none; }
   .config strong { font-family: var(--titrage); font-size: 2.6vh; text-transform: uppercase; letter-spacing: .06em; }
   .config .code { font-family: var(--titrage); font-size: 4vh; font-weight: 700; letter-spacing: .14em; color: var(--accent); }
 
@@ -215,10 +224,12 @@ function mesurerFondu(ms) {
   requestAnimationFrame(compter);
 }
 
+// Automatique : zoom et fondus longs si l'écran dessine avec sa carte graphique et reste fluide ;
+// sans carte graphique, ou si les fondus mesurés passent sous 40 images/s, animations légères.
 let leger = false;
 function choisirAnimations() {
   const r = programme.reglages.animations || 'auto';
-  const modeste = rendu.logiciel || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2) || lent;
+  const modeste = rendu.logiciel || lent;
   leger = r === 'legeres' || (r === 'auto' && modeste);
   document.body.classList.toggle('leger', leger);
   document.body.classList.toggle('complet', !leger);
@@ -329,30 +340,51 @@ function dessinerFond(canvas, img) {
   ctx.fillRect(0, 0, w, h);
 }
 
-function couchePhoto(src, visible) {
+// Le point vers lequel la photo zoome change d'une photo à l'autre : un léger travelling.
+const origines = ['50% 50%', '35% 42%', '65% 58%'];
+
+function couchePhoto(src, i, zoomMs) {
   const c = document.createElement('div');
-  c.className = 'couche' + (visible ? ' visible' : '');
+  c.className = 'couche' + (i === 0 ? ' visible' : '');
+  c.style.setProperty('--zoom', zoomMs + 'ms');
   const fond = document.createElement('canvas');
   fond.width = 48;
   fond.height = 36;
   const img = new Image();
   img.alt = '';
   img.decoding = 'async';
+  img.style.transformOrigin = origines[i % origines.length];
   img.addEventListener('load', () => dessinerFond(fond, img), { once: true });
   img.src = src;
   c.append(fond, img);
   return c;
 }
 
-// Affiche la photo n du véhicule, une fois décodée : le fondu ne s'arrête pas en route.
+const deuxImages = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+// Affiche la photo n du véhicule par-dessus la précédente, une fois décodée et préparée :
+// le fondu ne s'arrête pas en route.
 async function montrerPhoto(d, n) {
   const couches = [...d.querySelectorAll('.photo .couche')];
-  if (!couches[n]) return;
-  try { await couches[n].querySelector('img').decode(); } catch {}
+  const nouvelle = couches[n];
+  if (!nouvelle || nouvelle.classList.contains('visible')) return;
+  try { await nouvelle.querySelector('img').decode(); } catch {}
   if (!d.isConnected) return;
-  couches.forEach((c, i) => c.classList.toggle('visible', i === n));
+  nouvelle.classList.add('prete');
+  await deuxImages();
+  if (!d.isConnected) return;
+  const anciennes = couches.filter(c => c !== nouvelle && c.classList.contains('visible'));
+  d._z = (d._z || 1) + 1;
+  nouvelle.style.zIndex = d._z;
+  nouvelle.classList.add('visible', 'zoom');
   d.querySelectorAll('.points span').forEach((p, i) => p.classList.toggle('actif', i === n));
-  mesurerFondu(leger ? 600 : 1000);
+  const fondu = leger ? 600 : 1200;
+  mesurerFondu(fondu);
+  setTimeout(() => {
+    nouvelle.classList.remove('prete');
+    // L'ancienne photo, entièrement recouverte, disparaît d'un coup sans qu'on le voie.
+    anciennes.forEach(c => c.classList.remove('visible', 'zoom'));
+  }, fondu + 50);
 }
 
 function diapoVehicule(v, position, total) {
@@ -387,8 +419,14 @@ function diapoVehicule(v, position, total) {
     </div>`;
 
   const cadre = d.querySelector('.photo');
-  const couches = photos.map((src, i) => couchePhoto(src, i === 0));
-  cadre.prepend(...couches);
+  // Durée du zoom : le temps de la photo à l'écran, plus le fondu qui la recouvre.
+  const duree = (r.dureeVehicule || 10) * 1000;
+  const zoomMs = duree / Math.max(photos.length, 1) + 1300;
+  const pile = document.createElement('div');
+  pile.className = 'couches';
+  const couches = photos.map((src, i) => couchePhoto(src, i, zoomMs));
+  pile.append(...couches);
+  cadre.prepend(pile);
 
   // Une photo qui ne charge pas est retirée de la rotation ; s'il n'en reste aucune, on met le logo.
   couches.forEach(c => c.querySelector('img').addEventListener('error', () => {
@@ -396,7 +434,7 @@ function diapoVehicule(v, position, total) {
     c.remove();
     cadre.querySelectorAll('.points span')[i]?.remove();
     if (cadre.querySelector('.couche')) {
-      if (!cadre.querySelector('.couche.visible')) cadre.querySelector('.couche').classList.add('visible');
+      if (!cadre.querySelector('.couche.visible')) cadre.querySelector('.couche').classList.add('visible', 'zoom');
       return;
     }
     cadre.querySelector('.points')?.remove();
@@ -407,9 +445,9 @@ function diapoVehicule(v, position, total) {
   const premiere = couches[0]?.querySelector('img');
   const pret = premiere ? premiere.decode().catch(() => {}) : Promise.resolve();
 
-  // Plusieurs photos : elles défilent pendant le temps du véhicule.
-  const duree = (r.dureeVehicule || 10) * 1000;
+  // Le zoom de la première photo part quand le véhicule apparaît ; puis les photos défilent.
   const demarrer = () => {
+    cadre.querySelector('.couche.visible')?.classList.add('zoom');
     if (photos.length < 2) return;
     const pas = duree / photos.length;
     let n = 0;

@@ -95,7 +95,7 @@
         <input type="number" id="r-duree" name="dureeVehicule" min="3" max="120" required></div>
       <div class="champ"><label for="r-pub">Fréquence des publicités<small>Une publicité tous les … véhicules.</small></label>
         <input type="number" id="r-pub" name="pubTousLes" min="1" max="50" required></div>
-      <div class="champ"><label for="r-anim">Animations<small>Automatique : allégées sur un appareil modeste (Raspberry Pi 3), complètes ailleurs.</small></label>
+      <div class="champ"><label for="r-anim">Animations<small>Automatique : zoom lent et fondus longs si l'écran a une carte graphique et reste fluide (au moins 40 images/s), légères sinon.</small></label>
         <select id="r-anim" name="animations">
           <option value="auto">Automatique</option>
           <option value="completes">Complètes (zoom lent sur les photos)</option>
@@ -138,6 +138,17 @@
       </div>
     </div>
   
+    <div id="blocAppareil" hidden>
+      <h2>Raspberry Pi</h2>
+      <p class="intro" id="etatAppareil">L'appareil qui fait tourner le diaporama.</p>
+      <div class="formulaire bloc">
+        <div class="champ"><label>Relancer l'affichage<small>L'écran reste figé ou noir : le navigateur du diaporama redémarre (10 secondes environ).</small></label>
+          <span><button class="bouton" data-systeme="relancer-ecran">Relancer l'affichage</button></span></div>
+        <div class="champ"><label>Redémarrer<small>Redémarre tout l'appareil. Le diaporama revient seul, en une à deux minutes.</small></label>
+          <span><button class="bouton" data-systeme="redemarrer">Redémarrer le Raspberry Pi</button></span></div>
+      </div>
+    </div>
+
     <h2>Écrans</h2>
     <p class="intro">Les écrans qui affichent le diaporama et ce qu'ils mesurent. Fluide : 50 images par seconde ou plus pendant les fondus.</p>
     <div class="ecrans" id="listeEcrans"></div>
@@ -239,6 +250,7 @@ async function charger() {
     ? "Depuis un autre appareil du réseau, l'administration demande ce mot de passe. Sur l'appareil lui-même, elle s'ouvre sans."
     : "Aucun mot de passe : l'administration ne s'ouvre pas encore depuis le réseau. Choisissez-en un ici, ou avec le code affiché sur l'écran du diaporama.";
   $('#champResolution').hidden = etat.systeme !== 'linux';
+  $('#blocAppareil').hidden = !etat.actionsSysteme;
   afficherEcrans(etat.ecrans || []);
 
   const di = etat.dernierImport || {};
@@ -571,6 +583,34 @@ function afficherEcrans(liste) {
       </tr>`;
     }).join('')}</tbody></table>`;
 }
+
+// ---------- Raspberry Pi ----------
+const confirmations = {
+  'relancer-ecran': "Relancer l'affichage du diaporama ? L'écran sera noir une dizaine de secondes.",
+  'redemarrer': "Redémarrer le Raspberry Pi ? Le diaporama et cette page reviennent seuls en une à deux minutes.",
+};
+document.querySelectorAll('[data-systeme]').forEach(b => b.onclick = async () => {
+  const action = b.dataset.systeme;
+  if (!confirm(confirmations[action])) return;
+  await envoyer('/api/systeme/' + action, {});
+  if (action !== 'redemarrer') return dire("Affichage relancé");
+  // On attend que l'appareil s'arrête, puis qu'il réponde de nouveau, et on recharge la page.
+  document.querySelectorAll('[data-systeme]').forEach(x => x.disabled = true);
+  $('#etatAppareil').textContent = 'Redémarrage en cours… Cette page se recharge toute seule quand le Raspberry Pi répond.';
+  let arrete = false;
+  const debut = Date.now();
+  const verifier = async () => {
+    const repond = await fetch('/api/version', { cache: 'no-store' }).then(r => r.ok).catch(() => false);
+    if (!repond) arrete = true;
+    if (repond && arrete) return location.reload();
+    if (Date.now() - debut > 5 * 60000) {
+      $('#etatAppareil').textContent = "Le Raspberry Pi ne répond toujours pas après 5 minutes : vérifiez qu'il est bien allumé et branché au réseau.";
+      return;
+    }
+    setTimeout(verifier, 3000);
+  };
+  setTimeout(verifier, 3000);
+});
 
 // ---------- Mot de passe ----------
 $('#formMotDePasse').onsubmit = async e => {

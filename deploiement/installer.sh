@@ -229,9 +229,13 @@ Wants=network-online.target
 [Service]
 User=diaporama
 Group=diaporama
-ExecStart=$PREFIXE/actuelle/diaporama-vo -sans-navigateur -port $PORT -donnees $DONNEES
+ExecStart=$PREFIXE/actuelle/diaporama-vo -sans-navigateur -port $PORT -donnees $DONNEES -demandes /run/diaporama-vo
 StateDirectory=diaporama-vo
 StateDirectoryMode=0750
+# Demandes au service root (redémarrage) ; /run est vidé à chaque démarrage.
+RuntimeDirectory=diaporama-vo
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
 Restart=always
 RestartSec=3
 NoNewPrivileges=yes
@@ -251,6 +255,52 @@ WantedBy=multi-user.target
 FIN
 
 # Session graphique de l'écran, ouverte sans mot de passe pour le compte kiosque (pas de shell).
+# Actions demandées depuis l'administration, exécutées par root : liste fermée.
+cat >"$PREFIXE/systeme.sh" <<'FIN'
+#!/bin/sh
+# Lancé par diaporama-systeme.path quand l'appli dépose une demande dans /run/diaporama-vo.
+# Chaque demande est effacée avant d'être exécutée ; une action hors liste est ignorée.
+for demande in /run/diaporama-vo/demande-*; do
+	[ -f "$demande" ] || continue
+	action=${demande##*/demande-}
+	rm -f -- "$demande"
+	case "$action" in
+	redemarrer)
+		logger -t diaporama-vo "redémarrage demandé depuis l'administration"
+		systemctl reboot
+		;;
+	relancer-ecran)
+		logger -t diaporama-vo "relance de l'affichage demandée depuis l'administration"
+		systemctl restart diaporama-ecran.service
+		;;
+	*)
+		logger -t diaporama-vo "action inconnue ignorée : $action"
+		;;
+	esac
+done
+FIN
+chmod 0755 "$PREFIXE/systeme.sh"
+
+cat >/etc/systemd/system/diaporama-systeme.path <<'FIN'
+[Unit]
+Description=Diaporama VO : surveille les demandes de l'administration
+
+[Path]
+PathExistsGlob=/run/diaporama-vo/demande-*
+
+[Install]
+WantedBy=multi-user.target
+FIN
+
+cat >/etc/systemd/system/diaporama-systeme.service <<FIN
+[Unit]
+Description=Diaporama VO : exécute les demandes de l'administration (redémarrage)
+
+[Service]
+Type=oneshot
+ExecStart=$PREFIXE/systeme.sh
+FIN
+
 cat >/etc/pam.d/diaporama-ecran <<'FIN'
 auth     required pam_unix.so nullok
 account  required pam_unix.so
@@ -300,8 +350,9 @@ done
 systemctl set-default --quiet multi-user.target
 systemctl daemon-reload
 systemctl enable --quiet diaporama-vo.service diaporama-ecran.service
+systemctl enable --now --quiet diaporama-systeme.path
 [ -n "$BUREAU" ] && info "Bureau ($BUREAU) désactivé : l'écran est réservé au diaporama."
-info "Services : diaporama-vo (appli), diaporama-ecran (affichage)."
+info "Services : diaporama-vo (appli), diaporama-ecran (affichage), diaporama-systeme (redémarrage depuis l'admin)."
 
 # --- Bascule vers la nouvelle version, avec retour arrière ------------------------------
 
